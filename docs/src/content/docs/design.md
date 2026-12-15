@@ -46,7 +46,14 @@ The app imports runs through the Strava API using OAuth, one login per athlete.
 3. It pulls every activity of type run, including its GPS polyline, and stores them per user.
 4. After each new run, a re-sync adds it and the next plan updates.
 
-One limit to check early: a new Strava API app may allow only one connected athlete by default, so the friend may not be able to log in (not yet checked against Strava's docs). Ask Strava for a higher athlete limit in the developer settings before building the multi-user flow. Strava also rate-limits API calls, so import history in batches and cache everything locally.
+Strava limits, from its [rate limits page](https://developers.strava.com/docs/rate-limits/) and [getting started page](https://developers.strava.com/docs/getting-started/) (checked 2026-12-15):
+
+- A new app starts in "single player mode": only the owner's own Strava account can log in, so the friend cannot connect yet.
+- Upgrading from the API settings dashboard raises the athlete capacity to 10, which covers two users. The pages do not say this step needs approval.
+- Beyond 10 athletes the app must be submitted for review. This project does not need that.
+- Default rate limits are 200 requests per 15 minutes and 2,000 per day (100 and 1,000 for reads). The upgrade doubles them. Exceeding a limit returns HTTP 429, so import history in batches and cache it.
+- The pages say nothing on how long activity data may be stored; that is in the [API Agreement](https://www.strava.com/legal/api), not yet read. Storing only the list of covered streets, not raw tracks, keeps the exposure small.
+- The app must handle athlete deauthorization (Strava requires a webhook for it) and should request only the `activity:read` scope; `activity:read_all` is needed only to include private activities.
 
 ## Map matching and coverage
 
@@ -103,6 +110,6 @@ Open questions:
 
 - [ ] Which square kilometre first, and where is the start point?
 - [ ] What is the maximum distance of one run?
-- [ ] Does Strava allow a second athlete on the app, or is a limit increase needed?
+- [ ] Upgrade the Strava app from single player mode to 10 athletes in its API settings, and read the API Agreement on data storage.
 - [ ] Should repeated roads count against a route, and how much?
 - [ ] Does the watch import GPX files directly, or does it need a sync app?
