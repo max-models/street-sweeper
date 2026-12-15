@@ -59,6 +59,7 @@ lint.ignore = [ "E501" ]  # line length is handled by the formatter
 lint.per-file-ignores."**/tests/**" = [ "D" ]
 lint.per-file-ignores."*.ipynb" = [ "D" ]
 lint.per-file-ignores."docs/tools/*" = [ "D" ]
+lint.per-file-ignores."examples/*" = [ "D415" ]  # the first docstring line is the page title
 lint.pydocstyle.convention = "google"
 
 [tool.pyright]

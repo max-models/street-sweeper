@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from street_sweeper.planner import StreetGraph
+
 #: A street segment, as the two grid nodes ``(ix, iy)`` it joins.
 Edge = tuple[tuple[int, int], tuple[int, int]]
 
@@ -60,6 +62,7 @@ def gps_track(
     sample: float = 10.0,
     noise: float = 5.0,
     rng: np.random.Generator | None = None,
+    positions: dict[tuple[int, int], np.ndarray] | None = None,
 ) -> np.ndarray:
     """Return noisy GPS fixes along a path, as an array of shape ``(m, 2)`` in metres.
 
@@ -75,9 +78,14 @@ def gps_track(
         Standard deviation of the position error in metres.
     rng : numpy.random.Generator, optional
         Random generator; a fixed seed is used when omitted.
+    positions : dict, optional
+        Position of each node in metres; the regular grid of ``spacing`` when omitted.
     """
     rng = rng or np.random.default_rng(0)
-    points = np.array([node_xy(p, spacing) for p in path])
+    if positions is None:
+        points = np.array([node_xy(p, spacing) for p in path])
+    else:
+        points = np.array([positions[p] for p in path])
     seg = np.linalg.norm(np.diff(points, axis=0), axis=1)
     dist = np.concatenate([[0.0], np.cumsum(seg)])
     t = np.arange(0.0, dist[-1] + 1e-9, sample)
@@ -99,3 +107,71 @@ def synthetic_runs(
         for _ in range(n_runs)
     ]
     return edges, tracks
+
+
+def _connected(positions: dict, edges: set) -> bool:
+    """Return whether the segments join all nodes into one network."""
+    neighbours: dict = {p: [] for p in positions}
+    for a, b in edges:
+        neighbours[a].append(b)
+        neighbours[b].append(a)
+    start = next(iter(positions))
+    seen, stack = {start}, [start]
+    while stack:
+        for nb in neighbours[stack.pop()]:
+            if nb not in seen:
+                seen.add(nb)
+                stack.append(nb)
+    return len(seen) == len(positions)
+
+
+def street_network(
+    n: int = 8, drop: float = 0.12, jitter: float = 15.0, seed: int = 0
+) -> StreetGraph:
+    """Return an irregular street network: a grid with moved nodes and missing segments.
+
+    Parameters
+    ----------
+    n : int
+        Number of intersections along each side (at least 2).
+    drop : float
+        Fraction of the segments to remove; a segment whose removal would disconnect
+        the network is kept.
+    jitter : float
+        Standard deviation of the random shift of each intersection in metres, which
+        gives the segments different lengths.
+    seed : int
+        Seed of the random generator.
+    """
+    rng = np.random.default_rng(seed)
+    edges = grid_streets(n)
+    positions = {
+        (ix, iy): node_xy((ix, iy)) + rng.normal(0.0, jitter, 2)
+        for ix in range(n)
+        for iy in range(n)
+    }
+    kept = set(edges)
+    for k in rng.permutation(len(edges))[: int(drop * len(edges))]:
+        trial = kept - {edges[k]}
+        if _connected(positions, trial):
+            kept = trial
+    return StreetGraph(positions, [e for e in edges if e in kept])
+
+
+def synthetic_history(
+    graph: StreetGraph,
+    home: tuple[int, int],
+    n_runs: int = 8,
+    steps: int = 14,
+    seed: int = 0,
+) -> list[np.ndarray]:
+    """Return ``n_runs`` noisy GPS tracks of random runs from ``home`` on ``graph``."""
+    rng = np.random.default_rng(seed)
+    return [
+        gps_track(
+            random_walk(graph.edges, home, steps, rng),
+            rng=rng,
+            positions=graph.positions,
+        )
+        for _ in range(n_runs)
+    ]
