@@ -1,0 +1,44 @@
+---
+title: street-sweeper
+description: Plans runs that cover the streets you have not run yet, from your Strava history.
+template: splash
+hero:
+  tagline: Five runs that cover as many new streets as possible, planned from your Strava history.
+  actions:
+    - text: Get started
+      link: /street-sweeper/getting-started/installation/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/max-models/street-sweeper
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## How it works
+
+<CardGrid>
+	<Card title="Import" icon="download">
+		Pulls your runs from Strava and snaps each GPS track onto OpenStreetMap roads.
+	</Card>
+	<Card title="Coverage" icon="approve-check">
+		Marks every street segment you have run, and keeps only that list, not the raw tracks.
+	</Card>
+	<Card title="Plan" icon="rocket">
+		Splits the streets you have not run into five loops from home, each within a distance limit.
+	</Card>
+	<Card title="Export" icon="document">
+		One GPX file per route for your watch or phone, and a map in the browser.
+	</Card>
+</CardGrid>
+
+## Start here
+
+<CardGrid>
+	<LinkCard title="Design" href="/street-sweeper/design/" description="Platform, architecture and milestones." />
+	<LinkCard title="Installation" href="/street-sweeper/getting-started/installation/" description="Create an environment and install the package." />
+	<LinkCard title="Quickstart" href="/street-sweeper/getting-started/quickstart/" description="Run the command line entry point." />
+	<LinkCard title="Examples" href="/street-sweeper/examples/" description="Executed notebooks and complete scripts with their outputs." />
+	<LinkCard title="API reference" href="/street-sweeper/api/street_sweeper/" description="Generated from the docstrings." />
+</CardGrid>
