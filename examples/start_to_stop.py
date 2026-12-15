@@ -12,7 +12,7 @@ from street_sweeper.synthetic import street_network
 graph = street_network(n=8, seed=2)
 start, stop = (0, 0), (7, 7)
 
-fig, axes = plt.subplots(1, 2, figsize=(11, 5.5), constrained_layout=True)
+fig, axes = plt.subplots(2, 1, figsize=(6.5, 12), constrained_layout=True)
 for ax, budget in zip(axes, (1800.0, 3500.0), strict=True):
     route = plan_route(graph, start, stop, budget)
     draw_streets(

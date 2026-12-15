@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from street_sweeper.planner import (
+    METHODS,
     StreetGraph,
     covered_segments,
     plan_loops,
@@ -131,3 +132,51 @@ def test_a_street_longer_than_the_detour_is_still_driven():
     short = plan_route(graph, "A", "A", 250.0, iterations=3)
     assert ("A", "B") not in short.segments
     assert short.length <= 250.0 + 1e-6
+
+
+@pytest.mark.parametrize("method", METHODS)
+def test_every_method_respects_the_budget(method):
+    graph = street_network(n=6, seed=2)
+    route = plan_route(graph, (0, 0), (5, 5), 1800.0, method=method, iterations=10)
+    assert route.nodes[0] == (0, 0) and route.nodes[-1] == (5, 5)
+    assert route.length <= 1800.0 + 1e-6
+    assert route.gain == pytest.approx(graph.length(route.new))
+
+
+def test_improvement_beats_greedy_and_the_baseline_is_worst():
+    graph = street_network(n=8, seed=2)
+    gain = {
+        m: plan_route(graph, (0, 0), (7, 7), 3500.0, method=m, iterations=30).gain
+        for m in METHODS
+    }
+    assert gain["ruin_recreate"] >= gain["greedy"]
+    assert gain["shortest"] == min(gain.values())
+
+
+def test_unknown_method():
+    graph = street_network(n=4, seed=1)
+    with pytest.raises(ValueError, match="method must be one of"):
+        plan_route(graph, (0, 0), (3, 3), 1000.0, method="magic")
+
+
+def test_weights_steer_the_route_away_from_streets():
+    graph = street_network(n=6, seed=2)
+    plain = plan_route(graph, (0, 0), (5, 5), 2000.0, iterations=10)
+    avoided = set(plain.segments)
+    weights = {e: 0.0 for e in avoided}
+    steered = plan_route(graph, (0, 0), (5, 5), 2000.0, iterations=10, weights=weights)
+    assert graph.length(steered.segments & avoided) < graph.length(avoided) * 0.5
+    assert steered.value == pytest.approx(graph.length(steered.new - avoided))
+    assert steered.gain >= steered.value
+
+
+def test_weights_from_kinds():
+    positions = {1: (0.0, 0.0), 2: (100.0, 0.0), 3: (200.0, 0.0)}
+    graph = StreetGraph(
+        {k: np.array(v) for k, v in positions.items()},
+        [(1, 2), (2, 3)],
+        kinds={(1, 2): "primary", (2, 3): "path"},
+    )
+    assert graph.weights(primary=0.1) == {(1, 2): 0.1}
+    loops = plan_loops(graph, 1, 2, 400.0, rounds=1, iterations=3, method="greedy")
+    assert len(loops) == 2

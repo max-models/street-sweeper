@@ -24,7 +24,7 @@ while len(covered) < len(graph.edges) and len(weeks) < 8:
     share.append(100 * graph.length(covered & set(graph.edges)) / total)
     print(f"after week {len(weeks)}: {share[-1]:.0f}% of the streets run")
 
-fig, axes = plt.subplots(1, 3, figsize=(16, 5), constrained_layout=True)
+fig, axes = plt.subplots(3, 1, figsize=(6.5, 18), constrained_layout=True)
 axes[0].plot(range(len(share)), share, "o-")
 axes[0].set(xlabel="weeks", ylabel="streets run (%)", title="Progress, 3 runs a week")
 seen: set = set()

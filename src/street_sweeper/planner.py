@@ -47,6 +47,8 @@ class StreetGraph:
         The curve of a segment as an array of shape ``(m, 2)`` in metres, from the
         first to the second node of the segment's sorted key; a straight line when
         a segment is missing. Segment lengths follow the curves.
+    kinds : dict, optional
+        The kind of each segment, e.g. the OpenStreetMap ``highway`` value.
     """
 
     def _all_pairs(self) -> tuple[np.ndarray, np.ndarray]:
@@ -76,11 +78,16 @@ class StreetGraph:
         positions: dict[Node, np.ndarray],
         edges: Iterable[tuple[Node, Node]],
         geometry: dict[Segment, np.ndarray] | None = None,
+        kinds: dict[Segment, str] | None = None,
     ) -> None:
         """Build the graph and its shortest paths."""
         self.positions = {n: np.asarray(p, dtype=float) for n, p in positions.items()}
         self.edges: list[Segment] = sorted({segment(a, b) for a, b in edges})
+        edge_set = set(self.edges)
         self.nodes: list[Node] = sorted(self.positions)
+        self.kinds = {
+            segment(*k): v for k, v in (kinds or {}).items() if segment(*k) in edge_set
+        }
         self.geometry = {
             segment(*k): np.asarray(v) for k, v in (geometry or {}).items()
         }
@@ -115,6 +122,16 @@ class StreetGraph:
             nodes.append(self.nodes[hop])
         return nodes
 
+    def weights(self, **by_kind: float) -> dict[Segment, float]:
+        """Return street weights from the kind of each segment, for ``weights=`` of the planners.
+
+        Parameters
+        ----------
+        **by_kind : float
+            Weight per kind, e.g. ``primary=0.1``; kinds not named keep the weight 1.
+        """
+        return {e: by_kind[k] for e, k in self.kinds.items() if k in by_kind}
+
     def length(self, segments: Iterable[Segment]) -> float:
         """Return the total length of the given segments in metres."""
         return float(sum(self.lengths[e] for e in segments))
@@ -137,6 +154,8 @@ class Route:
         segments: The segments the route uses, each once.
         new: The segments of ``segments`` that no earlier run had covered.
         gain: Total length of ``new`` in metres.
+        value: Total prize of ``new``: its length times the street weights; equal to
+            ``gain`` when all weights are 1.
     """
 
     nodes: list[Node]
@@ -144,6 +163,7 @@ class Route:
     segments: frozenset[Segment]
     new: frozenset[Segment]
     gain: float
+    value: float
 
 
 def _along(curve: np.ndarray, length: float, sample: float) -> np.ndarray:
@@ -223,26 +243,36 @@ def _cost(
     return total + graph.distance(here, end)
 
 
+#: The planning methods of :func:`plan_route`.
+METHODS = ("ruin_recreate", "greedy", "nearest", "random", "shortest")
+
+
+def _edge_arrays(graph: StreetGraph, prize: dict[Segment, float]):
+    """Return the end indices, lengths and prizes of all segments, and a segment lookup."""
+    index = graph._index
+    ends = np.array([[index[a], index[b]] for a, b in graph.edges])
+    lengths = np.array([graph.lengths[e] for e in graph.edges])
+    prizes = np.array([prize.get(e, 0.0) for e in graph.edges])
+    return ends, lengths, prizes, {e: i for i, e in enumerate(graph.edges)}
+
+
 def _fill(
     graph: StreetGraph,
     start: Node,
     end: Node,
     targets: list[tuple[Node, Node]],
-    new: set[Segment],
+    prize: dict[Segment, float],
     budget: float,
     rng: np.random.Generator | None,
 ) -> list[tuple[Node, Node]]:
-    """Insert target segments, best gain per extra metre first, while the budget holds."""
+    """Insert target segments, best prize per extra metre first, while the budget holds."""
     targets = list(targets)
     index = graph._index
     dist = graph._dist
-    ends = np.array([[index[a], index[b]] for a, b in graph.edges])
-    lengths = np.array([graph.lengths[e] for e in graph.edges])
-    is_new = np.array([e in new for e in graph.edges])
-    edge_id = {e: i for i, e in enumerate(graph.edges)}
+    ends, lengths, prizes, edge_id = _edge_arrays(graph, prize)
     while True:
         length = _cost(graph, start, end, targets)
-        free = is_new.copy()
+        free = prizes > 0
         for e in _used(_expand(graph, start, end, targets)):
             free[edge_id[e]] = False
         cand = np.flatnonzero(free)
@@ -260,7 +290,7 @@ def _fill(
                 + dist[v[:, None], after[None, :]]
                 - direct[None, :]
             )
-            score = lengths[cand][:, None] / np.maximum(extra, _EPS)
+            score = prizes[cand][:, None] / np.maximum(extra, _EPS)
             if rng is not None:
                 score = score * rng.uniform(0.7, 1.3, score.shape)
             score[length + extra > budget + _EPS] = 0.0
@@ -274,20 +304,96 @@ def _fill(
         targets.insert(best[0], best[1])
 
 
-def _route(
+def _nearest(
     graph: StreetGraph,
     start: Node,
     end: Node,
-    targets: list[tuple[Node, Node]],
+    prize: dict[Segment, float],
+    budget: float,
+) -> list[tuple[Node, Node]]:
+    """Walk to the nearest unrun street again and again while the way home still fits."""
+    index = graph._index
+    dist = graph._dist
+    ends, lengths, prizes, edge_id = _edge_arrays(graph, prize)
+    targets: list[tuple[Node, Node]] = []
+    here, travelled = start, 0.0
+    while True:
+        free = prizes > 0
+        for e in _used(_expand(graph, start, end, targets)):
+            free[edge_id[e]] = False
+        cand = np.flatnonzero(free)
+        if cand.size == 0:
+            return targets
+        h = index[here]
+        best_key, best = None, None
+        for flip in (0, 1):
+            u, v = ends[cand, flip], ends[cand, 1 - flip]
+            reach = dist[h, u]
+            total = travelled + reach + lengths[cand] + dist[v, index[end]]
+            for row in np.flatnonzero(total <= budget + _EPS):
+                key = (reach[row], -prizes[cand[row]])
+                if best_key is None or key < best_key:
+                    e = graph.edges[cand[row]]
+                    best_key, best = key, (e[flip], e[1 - flip])
+        if best is None:
+            return targets
+        targets.append(best)
+        travelled += graph.distance(here, best[0]) + graph.lengths[segment(*best)]
+        here = best[1]
+
+
+def _random_walk(
+    graph: StreetGraph,
+    start: Node,
+    end: Node,
+    prize: dict[Segment, float],
+    budget: float,
+    rng: np.random.Generator,
+) -> list[Node]:
+    """Walk at random, preferring unrun streets, until the way home is all that fits."""
+    nodes = [start]
+    used: set[Segment] = set()
+    travelled = 0.0
+    while True:
+        here = nodes[-1]
+        options, weights = [], []
+        for nb in graph.neighbours[here]:
+            e = segment(here, nb)
+            if travelled + graph.lengths[e] + graph.distance(nb, end) <= budget + _EPS:
+                options.append(nb)
+                weights.append(
+                    1.0
+                    + 9.0
+                    * prize.get(e, 0.0)
+                    * (e not in used)
+                    / max(graph.lengths[e], _EPS)
+                )
+        if not options:
+            break
+        w = np.array(weights)
+        nb = options[int(rng.choice(len(options), p=w / w.sum()))]
+        used.add(segment(here, nb))
+        travelled += graph.lengths[segment(here, nb)]
+        nodes.append(nb)
+    return nodes + graph.path(nodes[-1], end)[1:]
+
+
+def _make(
+    graph: StreetGraph,
+    nodes: list[Node],
     covered: set[Segment],
+    weights: dict[Segment, float],
 ) -> Route:
-    nodes = _expand(graph, start, end, targets)
+    """Return the route along the given nodes, scored against the covered streets."""
     used = _used(nodes)
     new = frozenset(used - covered)
     length = sum(
         graph.lengths[segment(a, b)] for a, b in zip(nodes[:-1], nodes[1:], strict=True)
     )
-    return Route(nodes, float(length), frozenset(used), new, graph.length(new))
+    value = sum(graph.lengths[e] * weights.get(e, 1.0) for e in new)
+    return Route(
+        nodes, float(length), frozenset(used), new, graph.length(new), float(value)
+    )
 
 
 @sp.profile("street_sweeper.plan_route", tags=PROFILE_TAGS)
@@ -299,6 +405,8 @@ def plan_route(
     covered: Iterable[Segment] = (),
     iterations: int = 200,
     seed: int = 0,
+    method: str = "ruin_recreate",
+    weights: dict[Segment, float] | None = None,
 ) -> Route:
     """Plan the route from ``start`` to ``end`` that covers the most new street length.
 
@@ -316,32 +424,72 @@ def plan_route(
     covered : iterable of tuple
         Segments already run.
     iterations : int
-        Rounds of ruin-and-recreate improvement after the greedy route.
+        Rounds of improvement for ``"ruin_recreate"`` and number of walks for
+        ``"random"``; the other methods ignore it.
     seed : int
-        Seed of the random generator of the improvement.
+        Seed of the random generator.
+    method : str
+        How to plan, one of :data:`METHODS`:
+
+        ``"ruin_recreate"``
+            Greedy insertion, then repeatedly remove part of the route and fill it
+            again, keeping the better one. The best quality, and the slowest.
+        ``"greedy"``
+            Greedy insertion alone: the street with the best prize per extra metre
+            first.
+        ``"nearest"``
+            Always run to the nearest unrun street, while the way to ``end`` fits.
+        ``"random"``
+            The best of ``iterations`` random walks that prefer unrun streets.
+        ``"shortest"``
+            The shortest path, a baseline that ignores the budget beyond it.
+    weights : dict, optional
+        Prize per metre of a segment, default 1: below 1 the planner avoids a street,
+        above 1 it seeks it. A weight of 0 makes a street earn nothing.
 
     Raises:
-        ValueError: If even the shortest path from ``start`` to ``end`` exceeds the budget.
+        ValueError: If even the shortest path from ``start`` to ``end`` exceeds the
+            budget, or ``method`` is unknown.
     """
+    if method not in METHODS:
+        raise ValueError(f"method must be one of {METHODS}, not {method!r}")
     done = set(covered)
     if graph.distance(start, end) > budget + _EPS:
         raise ValueError(
             f"the shortest path is {graph.distance(start, end):.0f} m, over the "
             f"budget of {budget:.0f} m"
         )
-    new = set(graph.edges) - done
+    w = dict(weights or {})
+    prize = {e: graph.lengths[e] * w.get(e, 1.0) for e in graph.edges if e not in done}
     rng = np.random.default_rng(seed)
-    best_targets = _fill(graph, start, end, [], new, budget, None)
-    best = _route(graph, start, end, best_targets, done)
-    for _ in range(iterations):
+
+    def make(targets: list[tuple[Node, Node]]) -> Route:
+        return _make(graph, _expand(graph, start, end, targets), done, w)
+
+    if method == "shortest":
+        return make([])
+    if method == "nearest":
+        return make(_nearest(graph, start, end, prize, budget))
+    if method == "random":
+        best = make([])
+        for _ in range(iterations):
+            route = _make(
+                graph, _random_walk(graph, start, end, prize, budget, rng), done, w
+            )
+            if route.value > best.value:
+                best = route
+        return best
+    best_targets = _fill(graph, start, end, [], prize, budget, None)
+    best = make(best_targets)
+    for _ in range(iterations if method == "ruin_recreate" else 0):
         if not best_targets:
             break
         keep = [t for t in best_targets if rng.random() > 0.3]
         if len(keep) == len(best_targets):
             keep.pop(int(rng.integers(len(keep))))
-        targets = _fill(graph, start, end, keep, new, budget, rng)
-        route = _route(graph, start, end, targets, done)
-        if (route.gain, -route.length) > (best.gain, -best.length) + (_EPS, 0.0):
+        targets = _fill(graph, start, end, keep, prize, budget, rng)
+        route = make(targets)
+        if (route.value, -route.length) > (best.value, -best.length) + (_EPS, 0.0):
             best, best_targets = route, targets
     return best
 
@@ -356,6 +504,8 @@ def plan_loops(
     rounds: int = 3,
     iterations: int = 100,
     seed: int = 0,
+    method: str = "ruin_recreate",
+    weights: dict[Segment, float] | None = None,
 ) -> list[Route]:
     """Plan ``runs`` loops from ``home`` that together cover the most new street length.
 
@@ -382,22 +532,30 @@ def plan_loops(
         Improvement iterations per loop, see :func:`plan_route`.
     seed : int
         Seed of the random generator.
+    method : str
+        Planning method of each loop, see :func:`plan_route`.
+    weights : dict, optional
+        Prize per metre of a segment, see :func:`plan_route`.
     """
     done = set(covered)
+    w = dict(weights or {})
+
+    def value(segments) -> float:
+        return float(sum(graph.lengths[e] * w.get(e, 1.0) for e in segments))
+
+    def plan(taken: set[Segment], k: int) -> Route:
+        return plan_route(
+            graph, home, home, budget, taken, iterations, k, method, weights
+        )
+
     routes: list[Route] = []
     for k in range(runs):
-        taken = done.union(*(r.segments for r in routes))
-        routes.append(
-            plan_route(graph, home, home, budget, taken, iterations, seed + k)
-        )
+        routes.append(plan(done.union(*(r.segments for r in routes)), seed + k))
     for r in range(rounds):
         for k in range(runs):
             others = done.union(*(x.segments for j, x in enumerate(routes) if j != k))
-            better = plan_route(
-                graph, home, home, budget, others, iterations, seed + 100 * (r + 1) + k
-            )
-            current = graph.length(routes[k].segments - others)
-            if better.gain > current + _EPS:
+            better = plan(others, seed + 100 * (r + 1) + k)
+            if better.value > value(routes[k].segments - others) + _EPS:
                 routes[k] = better
     # credit each street to the first run that uses it, so the gains add up
     seen = set(done)
@@ -405,5 +563,7 @@ def plan_loops(
     for route in routes:
         new = frozenset(route.segments - seen)
         seen |= route.segments
-        credited.append(replace(route, new=new, gain=graph.length(new)))
+        credited.append(
+            replace(route, new=new, gain=graph.length(new), value=value(new))
+        )
     return credited

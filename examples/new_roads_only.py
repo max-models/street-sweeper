@@ -25,7 +25,7 @@ print(f"shortest way A to B: {direct.length:.0f} m, new {direct.gain:.0f} m")
 print(f"planned: {route.length:.0f} m, new {route.gain:.0f} m")
 print(f"planned without the history: {naive.length:.0f} m, new {naive_new:.0f} m")
 
-fig, axes = plt.subplots(1, 2, figsize=(11, 5.5), constrained_layout=True)
+fig, axes = plt.subplots(2, 1, figsize=(6.5, 12), constrained_layout=True)
 draw_streets(axes[0], graph, covered, title="History: dark streets are done")
 for xy in tracks:
     axes[0].plot(xy[:, 0], xy[:, 1], lw=0.8, alpha=0.5, color="C0", zorder=2)

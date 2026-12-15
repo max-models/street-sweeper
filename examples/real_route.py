@@ -14,7 +14,7 @@ start = graph.nearest_node((60, 40))
 stop = graph.nearest_node((690, 720))
 print(f"{len(graph.edges)} street segments, {graph.length(graph.edges) / 1000:.1f} km")
 
-fig, axes = plt.subplots(1, 2, figsize=(11, 6), constrained_layout=True)
+fig, axes = plt.subplots(2, 1, figsize=(6.5, 12), constrained_layout=True)
 for ax, budget in zip(axes, (2500.0, 5000.0), strict=True):
     route = plan_route(graph, start, stop, budget, iterations=60)
     draw_streets(
