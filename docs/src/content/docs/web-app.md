@@ -26,7 +26,7 @@ page only draws.
 
 - **A to B** plans one route from the start to the stop. **Loops from home** plans up to
   five loops that start and end at the start and together cover the most new streets.
-- Click the map to place the start, then the stop. The distance slider sets the length of
+- Click the map to place the start, then the stop; drag a pin to move it. The streets that are new on a route get a wide highlight, and the streets you mark as run are remembered in the browser (with an undo). The distance slider sets the length of
   each route.
 - **Options** choose the algorithm (see [Algorithms and settings](/street-sweeper/algorithms/)),
   the search effort and whether to avoid busy roads, which lowers the prize of primary,

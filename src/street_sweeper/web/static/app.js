@@ -23,8 +23,9 @@ const routeLayer = L.layerGroup().addTo(map);
 const pinLayer = L.layerGroup().addTo(map);
 let segments = [];
 
-function pin(latlng, label, colour) {
-  return L.marker(latlng, {
+function pin(latlng, label, colour, which) {
+  const marker = L.marker(latlng, {
+    draggable: true,
     icon: L.divIcon({
       className: "",
       iconSize: [28, 28],
@@ -32,6 +33,12 @@ function pin(latlng, label, colour) {
       html: `<div class="pin" style="background:${colour}"><span>${label}</span></div>`,
     }),
   });
+  marker.on("dragend", () => {
+    const p = marker.getLatLng();
+    state[which] = [p.lat, p.lng];
+    drawPins();
+  });
+  return marker;
 }
 
 function km(m) {
@@ -78,8 +85,8 @@ function drawStreets() {
 
 function drawPins() {
   pinLayer.clearLayers();
-  if (state.start) pin(state.start, state.mode === "loops" ? "H" : "A", "#4c9a2a").addTo(pinLayer);
-  if (state.stop && state.mode === "route") pin(state.stop, "B", "#d1495b").addTo(pinLayer);
+  if (state.start) pin(state.start, state.mode === "loops" ? "H" : "A", "#4c9a2a", "start").addTo(pinLayer);
+  if (state.stop && state.mode === "route") pin(state.stop, "B", "#d1495b", "stop").addTo(pinLayer);
   $("start-label").textContent = state.start
     ? (state.mode === "loops" ? "Home" : "Start") + `: ${state.start[0].toFixed(5)}, ${state.start[1].toFixed(5)}`
     : (state.mode === "loops" ? "Home" : "Start") + ": click the map";
@@ -125,7 +132,11 @@ function showResult(result) {
   $("cards").innerHTML = "";
   result.routes.forEach((route, i) => {
     const colour = COLOURS[i % COLOURS.length];
-    L.polyline(route.coords, { color: colour, weight: 6 - Math.min(i, 3), opacity: 0.9 }).addTo(routeLayer);
+    const fresh = new Set(route.new_ids);
+    for (const s of segments) {
+      if (fresh.has(s.id)) L.polyline(s.latlngs, { color: colour, weight: 11, opacity: 0.35, interactive: false }).addTo(routeLayer);
+    }
+    L.polyline(route.coords, { color: colour, weight: 4, opacity: 0.95 }).addTo(routeLayer);
     const card = document.createElement("div");
     card.className = "card";
     card.style.borderLeftColor = colour;
@@ -144,9 +155,21 @@ function showResult(result) {
   );
 }
 
+const STORE = "street-sweeper-covered";
+function save() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify([...state.covered]));
+  } catch (error) {
+    /* storage is optional */
+  }
+}
+
 function markRun(indices) {
+  state.undo = new Set(state.covered);
   for (const i of indices) for (const id of state.routes[i].used_ids) state.covered.add(id);
   drawStreets();
+  save();
+  $("undo").hidden = false;
   say("Marked as run. Plan again to cover what is left.");
 }
 
@@ -204,13 +227,23 @@ $("history").addEventListener("click", async () => {
     });
     covered.forEach((id) => state.covered.add(id));
     drawStreets();
+    save();
     say("Added made-up earlier runs.");
   } catch (error) {
     say(error.message, true);
   }
 });
+$("undo").addEventListener("click", () => {
+  state.covered = state.undo;
+  $("undo").hidden = true;
+  drawStreets();
+  save();
+  say("Undone.");
+});
 $("clear").addEventListener("click", () => {
   state.covered.clear();
+  save();
+  $("undo").hidden = true;
   routeLayer.clearLayers();
   $("results").hidden = true;
   drawStreets();
@@ -244,6 +277,12 @@ $("pick-stop").addEventListener("click", () => setPicking("stop"));
       $("method").appendChild(option);
     }
     map.setView(network.center, 16);
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE) || "[]");
+      saved.filter((id) => id < state.total && state.lengths[id] !== undefined).forEach((id) => state.covered.add(id));
+    } catch (error) {
+      /* ignore a broken store */
+    }
     drawStreets();
     drawPins();
     say("Click the map to place the start and the stop.");
