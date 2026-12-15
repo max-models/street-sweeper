@@ -11,11 +11,12 @@ analysis](https://github.com/max-models/street-sweeper/actions/workflows/static_
 [![PyPI](https://img.shields.io/pypi/v/street-sweeper.png)](https://pypi.org/project/street-sweeper/)
 [![Python](https://img.shields.io/pypi/pyversions/street-sweeper.png)](https://pypi.org/project/street-sweeper/)
 
-Plans runs that cover the streets you have not run yet. It imports your runs from Strava,
-snaps them onto OpenStreetMap roads, and plans five runs from home that cover as many new
-streets as possible, exported as GPX files. Status: planning, see the
-[design](https://max-models.github.io/street-sweeper/design/). The repository holds only code:
-runs and routes are never committed.
+Plans runs that cover the streets you have not run yet. It imports your
+runs from Strava, snaps them onto OpenStreetMap roads, and plans five
+runs from home that cover as many new streets as possible, exported as
+GPX files. Status: planning, see the
+[design](https://max-models.github.io/street-sweeper/design/). The
+repository holds only code: runs and routes are never committed.
 
 Documentation: <https://max-models.github.io/street-sweeper/>
 
@@ -91,9 +92,10 @@ make readme
 ## Releases
 
 Before merging a release to `main`, update the version in
-`pyproject.toml`, `src/street_sweeper/__init__.py` and `CITATION.cff` (including
-its release date), and add the release notes to `CHANGELOG.md`. The push
-to `main` creates a GitHub release with a `vX.Y.Z` tag and publishes the
-package to PyPI with trusted publishing (OIDC). The one-time PyPI and
-GitHub configuration is described in the [publishing
+`pyproject.toml`, `src/street_sweeper/__init__.py` and `CITATION.cff`
+(including its release date), and add the release notes to
+`CHANGELOG.md`. The push to `main` creates a GitHub release with a
+`vX.Y.Z` tag and publishes the package to PyPI with trusted publishing
+(OIDC). The one-time PyPI and GitHub configuration is described in the
+[publishing
 tutorial](https://max-models.github.io/street-sweeper/development/publishing/).
