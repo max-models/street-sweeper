@@ -1,6 +1,6 @@
 """Time versus quality
 
-The `iterations` setting trades time for quality: ruin and recreate improves the greedy route round by round, and random walks improve by luck. The plot shows the new street length against the run time of the planner for a 4 km route on the real street map of central Munich, with greedy and nearest as the fast references. The map data is (c) OpenStreetMap contributors, available under the ODbL.
+The `iterations` setting trades time for quality: ALNS and ruin and recreate improve the greedy route round by round, and random walks improve by luck. The plot shows the new street length against the run time of the planner for a 4 km route on the real street map of central Munich, with greedy and nearest as the fast references. The map data is (c) OpenStreetMap contributors, available under the ODbL.
 """
 
 import time
@@ -24,7 +24,8 @@ def run(method: str, iterations: int) -> tuple[float, float]:
 
 fig, ax = plt.subplots(figsize=(6.5, 4.5), constrained_layout=True)
 for method, counts, marker in (
-    ("ruin_recreate", (0, 5, 20, 60, 200), "o-"),
+    ("alns", (0, 20, 100, 300, 1000), "o-"),
+    ("ruin_recreate", (0, 20, 100, 300, 1000), "d-"),
     ("random", (10, 60, 200, 1000), "s-"),
 ):
     points = [run(method, n) for n in counts]

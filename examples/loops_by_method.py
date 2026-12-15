@@ -12,7 +12,8 @@ graph = sample_streets()
 home = graph.nearest_node((330, 250))
 
 totals = {}
-for method in METHODS[:-1]:  # a loop of the shortest path runs nothing new
+# a loop on the shortest path runs nothing new, and the exact solver is for small networks
+for method in [m for m in METHODS if m not in ("shortest", "exact")]:
     runs = plan_loops(
         graph, home, runs=3, budget=2500.0, rounds=1, iterations=30, method=method
     )

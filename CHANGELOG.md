@@ -7,6 +7,9 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `alns` planning method (adaptive large neighbourhood search with 2-opt and simulated annealing), now the default, and an `exact` method (`street_sweeper.exact`, a mixed-integer program solved with HiGHS) that gives the optimum on small networks.
+- `street_sweeper.search`: the search core on node indices; insertion costs are kept in arrays and updated per insertion, streets that cannot fit the budget are dropped first.
+- `street_sweeper.benchmark` and `scripts/benchmark.py`: compare the methods and their gap to the optimum; an "Optimality gap" example.
 - `method` setting of `plan_route` and `plan_loops` (`ruin_recreate`, `greedy`, `nearest`, `random`, `shortest`) and a `weights` setting that changes the prize per metre of each street, e.g. to avoid main roads; `StreetGraph.kinds` and `StreetGraph.weights`.
 - Example scripts: compare algorithms, time versus quality, avoid main roads, loops by method; an "Algorithms and settings" page.
 - `street_sweeper.osm`: real street networks from OpenStreetMap files (`scripts/fetch_osm.py` downloads them), with a bundled 0.6 km² sample of central Munich, and curved street segments in `StreetGraph`.
@@ -43,3 +46,4 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Package layout with a console entry point and pytest tests.
 - Astro + Starlight documentation site with executed tutorials and a generated API reference.
 - GitHub Actions for tests, ruff, pyright, tutorials, documentation and PyPI publishing.
+
