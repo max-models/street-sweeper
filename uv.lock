@@ -3969,6 +3969,8 @@ test = [
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "uvicorn", version = "0.54.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "uvicorn", version = "0.57.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
 web = [
     { name = "fastapi", version = "0.162.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -3999,6 +4001,7 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.15.3" },
     { name = "scope-profiler", git = "https://github.com/max-models/scope-profiler?branch=devel" },
     { name = "street-sweeper", extras = ["docs", "test", "web"], marker = "extra == 'dev'" },
+    { name = "uvicorn", marker = "extra == 'test'", specifier = ">=0.54.0" },
     { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.54.0" },
 ]
 provides-extras = ["dev", "docs", "test", "web"]

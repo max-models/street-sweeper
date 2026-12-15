@@ -35,7 +35,8 @@ Install the code and requirements with uv:
 uv sync
 ```
 
-Start the web app, an interactive map that plans routes (open <http://127.0.0.1:8000>):
+Start the web app, an interactive map that plans routes (open
+<http://127.0.0.1:8000>):
 
 ``` bash
 uv run --extra web street-sweeper serve
