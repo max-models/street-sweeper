@@ -9,7 +9,8 @@ for a watch or a phone.
 
 ![The web app: a route in red from A to B over streets that are already run, in grey.](/street-sweeper/web-app.jpg)
 
-Map data © OpenStreetMap contributors, ODbL.
+*The page after planning a route from A to B. Streets already run are dark grey, the new
+streets of the route have a wide red highlight. Map data © OpenStreetMap contributors, ODbL.*
 
 ## Start it
 
@@ -34,6 +35,44 @@ page only draws.
 - Streets already run are drawn dark. **Mark as run** adds a planned route to them, so the
   next plan looks for other streets. **Add example history** fills the map with made-up
   runs to try it out.
+
+## Figures
+
+The settings are under **Options**: the algorithm, the search effort and whether to avoid
+busy roads.
+
+![The options panel open, with the algorithm, the search effort and the busy road switch.](/street-sweeper/web-app-options.jpg)
+
+*Options open on the same plan.*
+
+**Loops from home** plans several runs from one point. Each run has its own colour and
+card; the new streets are credited to the first run that uses them.
+
+![Three loops from home in red, orange and blue over the streets already run.](/street-sweeper/web-app-loops.jpg)
+
+*Three loops of 4 km from home.*
+
+On a phone the panel moves below the map and the buttons stay within reach of a thumb.
+
+![The page on a phone: the map above, the settings and the result card below.](/street-sweeper/web-app-phone.jpg)
+
+*The phone layout.*
+
+The figures come from `scripts/web_screenshots.js` (Playwright, with
+`street-sweeper serve --port 8766` running).
+
+## Design
+
+The server owns everything that needs the street graph; the page only draws and asks.
+
+| Part | What it does |
+| --- | --- |
+| `street_sweeper.web.create_app` | FastAPI app: JSON API, the page and its static files. It takes any `StreetGraph` with a `projection`, so a network of your own city works too. |
+| `GET /api/network` | The streets as GeoJSON with `id`, `kind` and `length`, the centre and the methods offered. |
+| `POST /api/plan` | Snaps the clicks to the nearest junctions, plans with `plan_route` or `plan_loops` and returns coordinates, lengths, the street ids and a GPX string per route. Bad input is a 422, an impossible plan a 400. |
+| `POST /api/history` | The streets that made-up runs from a point cover. |
+| `street_sweeper.gpx` | Route to GPX 1.1, following the curves of the streets. |
+| `web/static` | One page, plain JavaScript and Leaflet (included, no build step). The streets already run are kept in the browser. |
 
 ## The API
 

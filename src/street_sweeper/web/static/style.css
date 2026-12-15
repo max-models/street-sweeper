@@ -67,3 +67,4 @@ footer { background: white; border-top: 1px solid var(--line); padding: 0.45rem 
   #map { min-height: 0; }
   #panel { max-height: none; border-left: 0; border-top: 1px solid var(--line); }
 }
+[hidden] { display: none !important; }
