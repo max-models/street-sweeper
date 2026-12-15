@@ -43,8 +43,50 @@ def _largest_part(graph: StreetGraph) -> StreetGraph:
         return graph
     edges = [e for e in graph.edges if e[0] in best]
     return StreetGraph(
-        {n: graph.positions[n] for n in best}, edges, graph.geometry, graph.kinds
+        {n: graph.positions[n] for n in best},
+        edges,
+        graph.geometry,
+        graph.kinds,
+        graph.projection,
     )
+
+
+class LocalProjection:
+    """Metres east and north of a reference point, and back to latitude and longitude.
+
+    An equirectangular projection, accurate to well under a metre across a city.
+
+    Parameters
+    ----------
+    lat, lon : float
+        The point mapped to the origin, in degrees.
+    """
+
+    def __init__(self, lat: float, lon: float) -> None:
+        """Set the reference point."""
+        self.lat, self.lon = lat, lon
+        self._scale = np.pi / 180 * _EARTH_RADIUS
+        self._cos = float(np.cos(np.radians(lat)))
+
+    def forward(self, lat: float, lon: float) -> np.ndarray:
+        """Return the position ``(x, y)`` in metres of a latitude and longitude."""
+        return np.array(
+            [
+                (lon - self.lon) * self._scale * self._cos,
+                (lat - self.lat) * self._scale,
+            ]
+        )
+
+    def inverse(self, xy: np.ndarray) -> np.ndarray:
+        """Return ``(lat, lon)`` in degrees for positions of shape ``(..., 2)`` in metres."""
+        xy = np.asarray(xy, dtype=float)
+        return np.stack(
+            [
+                self.lat + xy[..., 1] / self._scale,
+                self.lon + xy[..., 0] / (self._scale * self._cos),
+            ],
+            axis=-1,
+        )
 
 
 def load_streets(
@@ -66,11 +108,8 @@ def load_streets(
     data = json.loads(Path(path).read_text())
     south, west, north, east = data["bbox"]
     lat0, lon0 = origin or (south, west)
-    scale = np.pi / 180 * _EARTH_RADIUS
-    cos0 = np.cos(np.radians(lat0))
-
-    def project(lat: float, lon: float) -> np.ndarray:
-        return np.array([(lon - lon0) * scale * cos0, (lat - lat0) * scale])
+    projection = LocalProjection(lat0, lon0)
+    project = projection.forward
 
     # runs of consecutive nodes of the ways that lie inside the bounding box
     runs: list[list[tuple[int, np.ndarray]]] = []
@@ -129,7 +168,7 @@ def load_streets(
                 add(a, b, [p for _, p in run[start : k + 1]], kind)
                 start = k
 
-    graph = StreetGraph(positions, edges, geometry, kinds)
+    graph = StreetGraph(positions, edges, geometry, kinds, projection)
     return _largest_part(graph)
 
 

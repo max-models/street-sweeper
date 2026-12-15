@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>street-sweeper</title>
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>street-sweeper</h1>
+    <p>Plan runs that cover the streets you have not run yet.</p>
+  </header>
+  <main>
+    <div id="map" aria-label="Map"></div>
+    <aside id="panel">
+      <section>
+        <h2>Plan</h2>
+        <div class="segmented" role="group" aria-label="Kind of plan">
+          <button id="mode-route" class="on" type="button">A to B</button>
+          <button id="mode-loops" type="button">Loops from home</button>
+        </div>
+        <div class="points">
+          <button id="pick-start" class="pick on" type="button"><span class="dot start"></span><span id="start-label">Start: click the map</span></button>
+          <button id="pick-stop" class="pick" type="button"><span class="dot stop"></span><span id="stop-label">Stop: click the map</span></button>
+        </div>
+        <label class="row"><span>Distance <span class="note" id="budget-note">per route</span></span><output id="budget-out">4.0 km</output></label>
+        <input id="budget" type="range" min="1" max="15" step="0.5" value="4">
+        <div id="runs-row" hidden>
+          <label class="row"><span>Runs</span><output id="runs-out">3</output></label>
+          <input id="runs" type="range" min="1" max="5" step="1" value="3">
+        </div>
+        <details>
+          <summary>Options</summary>
+          <label class="field">Algorithm
+            <select id="method"></select>
+          </label>
+          <label class="field">Search effort
+            <select id="effort">
+              <option value="30">Fast</option>
+              <option value="150" selected>Normal</option>
+              <option value="600">Best</option>
+            </select>
+          </label>
+          <label class="check"><input id="avoid" type="checkbox"> Avoid busy roads</label>
+        </details>
+        <button id="plan" class="primary" type="button" disabled>Plan route</button>
+        <p id="message" role="status"></p>
+      </section>
+      <section>
+        <h2>Streets run</h2>
+        <div class="bar"><div id="bar-fill"></div></div>
+        <p id="coverage">Nothing run yet.</p>
+        <div class="buttons">
+          <button id="history" type="button">Add example history</button>
+          <button id="clear" type="button">Clear</button>
+        </div>
+        <p class="note">The example history is made up: random runs from the start point.</p>
+      </section>
+      <section id="results" hidden>
+        <h2>Result</h2>
+        <div id="cards"></div>
+        <button id="mark-all" type="button">Mark all as run</button>
+      </section>
+    </aside>
+  </main>
+  <footer>Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, ODbL.</footer>
+  <script src="/static/vendor/leaflet/leaflet.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
