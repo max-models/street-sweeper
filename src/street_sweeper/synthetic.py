@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from street_sweeper.planner import StreetGraph
+from street_sweeper.planner import Node, StreetGraph
 
 #: A street segment, as the two grid nodes ``(ix, iy)`` it joins.
 Edge = tuple[tuple[int, int], tuple[int, int]]
@@ -56,6 +56,21 @@ def random_walk(
     return path
 
 
+def track_along(
+    points: np.ndarray,
+    sample: float = 10.0,
+    noise: float = 5.0,
+    rng: np.random.Generator | None = None,
+) -> np.ndarray:
+    """Return noisy GPS fixes every ``sample`` metres along a polyline of ``points``."""
+    rng = rng or np.random.default_rng(0)
+    seg = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    dist = np.concatenate([[0.0], np.cumsum(seg)])
+    t = np.arange(0.0, dist[-1] + 1e-9, sample)
+    xy = np.column_stack([np.interp(t, dist, points[:, k]) for k in range(2)])
+    return xy + rng.normal(0.0, noise, xy.shape)
+
+
 def gps_track(
     path: list[tuple[int, int]],
     spacing: float = 100.0,
@@ -86,11 +101,7 @@ def gps_track(
         points = np.array([node_xy(p, spacing) for p in path])
     else:
         points = np.array([positions[p] for p in path])
-    seg = np.linalg.norm(np.diff(points, axis=0), axis=1)
-    dist = np.concatenate([[0.0], np.cumsum(seg)])
-    t = np.arange(0.0, dist[-1] + 1e-9, sample)
-    xy = np.column_stack([np.interp(t, dist, points[:, k]) for k in range(2)])
-    return xy + rng.normal(0.0, noise, xy.shape)
+    return track_along(points, sample, noise, rng)
 
 
 def synthetic_runs(
@@ -160,18 +171,18 @@ def street_network(
 
 def synthetic_history(
     graph: StreetGraph,
-    home: tuple[int, int],
+    home: Node,
     n_runs: int = 8,
     steps: int = 14,
     seed: int = 0,
 ) -> list[np.ndarray]:
-    """Return ``n_runs`` noisy GPS tracks of random runs from ``home`` on ``graph``."""
+    """Return ``n_runs`` noisy GPS tracks of random runs of ``steps`` segments from ``home``."""
     rng = np.random.default_rng(seed)
-    return [
-        gps_track(
-            random_walk(graph.edges, home, steps, rng),
-            rng=rng,
-            positions=graph.positions,
+    tracks = []
+    for _ in range(n_runs):
+        path = random_walk(graph.edges, home, steps, rng)
+        points = np.vstack(
+            [graph.curve(a, b) for a, b in zip(path[:-1], path[1:], strict=True)]
         )
-        for _ in range(n_runs)
-    ]
+        tracks.append(track_along(points, rng=rng))
+    return tracks

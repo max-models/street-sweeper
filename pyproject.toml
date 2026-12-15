@@ -47,6 +47,7 @@ scripts.street-sweeper = "street_sweeper.main:main"
 
 [tool.setuptools]
 package-data."*" = [ "py.typed" ]
+package-data.street_sweeper = [ "data/*.json" ]
 packages.find.where = [ "src" ]
 
 [tool.ruff]

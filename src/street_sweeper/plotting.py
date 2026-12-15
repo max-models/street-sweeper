@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+import numpy as np
+
 from street_sweeper.planner import Node, Route, Segment, StreetGraph
 
 #: Colours of the planned routes, in order.
@@ -36,11 +38,18 @@ def draw_route(
     width: float = 3.0,
     label: str = "",
 ) -> None:
-    """Draw a route over the streets."""
-    xy = [graph.positions[n] for n in route.nodes]
+    """Draw a route over the streets; a route that stays at its start draws nothing."""
+    if len(route.nodes) < 2:
+        return
+    xy = np.vstack(
+        [
+            graph.curve(a, b)
+            for a, b in zip(route.nodes[:-1], route.nodes[1:], strict=True)
+        ]
+    )
     ax.plot(
-        [p[0] for p in xy],
-        [p[1] for p in xy],
+        xy[:, 0],
+        xy[:, 1],
         color=colour,
         lw=width,
         alpha=0.85,
@@ -55,3 +64,18 @@ def mark(ax, graph: StreetGraph, node: Node, text: str, marker: str = "o") -> No
     x, y = graph.positions[node]
     ax.plot(x, y, marker, color="k", ms=11, zorder=4)
     ax.annotate(text, (x, y), textcoords="offset points", xytext=(8, 8), weight="bold")
+
+
+def attribution(ax) -> None:
+    """Credit the OpenStreetMap contributors in the corner of a map."""
+    ax.text(
+        0.99,
+        0.01,
+        "Map data (c) OpenStreetMap contributors, ODbL",
+        transform=ax.transAxes,
+        ha="right",
+        va="bottom",
+        bbox={"facecolor": "white", "alpha": 0.7, "edgecolor": "none", "pad": 1.5},
+        fontsize=7,
+        color="0.4",
+    )

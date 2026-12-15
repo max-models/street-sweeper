@@ -7,6 +7,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `street_sweeper.osm`: real street networks from OpenStreetMap files (`scripts/fetch_osm.py` downloads them), with a bundled 0.6 km² sample of central Munich, and curved street segments in `StreetGraph`.
+- Real map example scripts: route, loops and new roads.
 - `street_sweeper.planner`: street graph, coverage matching of GPS tracks, `plan_route` (most new street from A to B within a distance) and `plan_loops` (several loops from home that together cover the most).
 - `street_sweeper.plotting` helpers and `synthetic.street_network` / `synthetic_history` for irregular test networks.
 - Example scripts: start to stop, three runs from home, new roads only, distance versus coverage, runs to cover everything.
