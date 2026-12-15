@@ -1,0 +1,114 @@
+"""Street graph, coverage matching and route planning."""
+
+import numpy as np
+import pytest
+
+from street_sweeper.planner import (
+    StreetGraph,
+    covered_segments,
+    plan_loops,
+    plan_route,
+    segment,
+)
+from street_sweeper.synthetic import (
+    grid_streets,
+    node_xy,
+    street_network,
+    synthetic_history,
+)
+
+
+@pytest.fixture(scope="module")
+def grid() -> StreetGraph:
+    edges = grid_streets(4)
+    return StreetGraph({n: node_xy(n) for e in edges for n in e}, edges)
+
+
+def test_distance_and_path(grid):
+    assert grid.distance((0, 0), (3, 3)) == pytest.approx(600.0)
+    path = grid.path((0, 0), (3, 3))
+    assert path[0] == (0, 0) and path[-1] == (3, 3) and len(path) == 7
+    assert grid.path((1, 1), (1, 1)) == [(1, 1)]
+    assert grid.nearest_node((290.0, 10.0)) == (3, 0)
+
+
+def test_segment_is_sorted():
+    assert segment((1, 0), (0, 0)) == ((0, 0), (1, 0))
+
+
+def test_route_within_budget_and_connected(grid):
+    route = plan_route(grid, (0, 0), (3, 3), 800.0, iterations=20)
+    assert route.nodes[0] == (0, 0) and route.nodes[-1] == (3, 3)
+    assert route.length <= 800.0 + 1e-6
+    for a, b in zip(route.nodes[:-1], route.nodes[1:], strict=True):
+        assert segment(a, b) in grid.lengths
+    assert route.gain == pytest.approx(grid.length(route.new))
+
+
+def test_route_at_shortest_distance_has_no_detour(grid):
+    route = plan_route(grid, (0, 0), (3, 3), 600.0, iterations=0)
+    assert route.length == pytest.approx(600.0)
+
+
+def test_budget_too_small(grid):
+    with pytest.raises(ValueError, match="over the budget"):
+        plan_route(grid, (0, 0), (3, 3), 500.0)
+
+
+def test_covered_streets_earn_nothing(grid):
+    done = set(grid.edges)
+    route = plan_route(grid, (0, 0), (3, 3), 1000.0, done)
+    assert route.gain == 0.0 and route.new == frozenset()
+
+
+def test_history_changes_the_route():
+    graph = street_network(n=6, seed=1)
+    covered = covered_segments(graph, synthetic_history(graph, (0, 0), seed=1))
+    aware = plan_route(graph, (0, 0), (5, 5), 2500.0, covered, iterations=30)
+    blind = plan_route(graph, (0, 0), (5, 5), 2500.0, iterations=30)
+    assert aware.gain > graph.length(blind.segments - covered)
+
+
+def test_improvement_never_lowers_gain():
+    graph = street_network(n=6, seed=3)
+    greedy = plan_route(graph, (0, 0), (0, 0), 2500.0, iterations=0)
+    improved = plan_route(graph, (0, 0), (0, 0), 2500.0, iterations=40)
+    assert improved.gain >= greedy.gain
+
+
+def test_loops_start_at_home_and_gains_add_up():
+    graph = street_network(n=6, seed=2)
+    runs = plan_loops(graph, (0, 0), 3, 1500.0, rounds=1, iterations=20)
+    assert len(runs) == 3
+    for run in runs:
+        assert run.nodes[0] == run.nodes[-1] == (0, 0)
+        assert run.length <= 1500.0 + 1e-6
+    union = frozenset().union(*(r.segments for r in runs))
+    assert sum(r.gain for r in runs) == pytest.approx(graph.length(union))
+
+
+def test_loops_beat_one_repeated_loop():
+    graph = street_network(n=6, seed=2)
+    runs = plan_loops(graph, (0, 0), 3, 1500.0, rounds=1, iterations=20)
+    single = plan_route(graph, (0, 0), (0, 0), 1500.0, iterations=20)
+    assert sum(r.gain for r in runs) > single.gain
+
+
+def test_covered_segments_needs_the_whole_street(grid):
+    track = np.array([node_xy((x, 0)) for x in range(4)])
+    dense = np.vstack([np.linspace(track[0], track[-1], 61)])
+    assert covered_segments(grid, [dense]) == {
+        ((0, 0), (1, 0)),
+        ((1, 0), (2, 0)),
+        ((2, 0), (3, 0)),
+    }
+    crossing = np.linspace([-50.0, 50.0], [350.0, 50.0], 81)
+    assert covered_segments(grid, [crossing]) == set()
+
+
+def test_replanning_rounds_do_not_lower_the_total():
+    graph = street_network(n=8, seed=2)
+    kwargs = {"iterations": 30}
+    plain = plan_loops(graph, (0, 0), 3, 2000.0, rounds=0, **kwargs)
+    polished = plan_loops(graph, (0, 0), 3, 2000.0, rounds=2, **kwargs)
+    assert sum(r.gain for r in polished) > sum(r.gain for r in plain)

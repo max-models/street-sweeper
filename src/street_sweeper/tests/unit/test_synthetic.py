@@ -7,6 +7,8 @@ from street_sweeper.synthetic import (
     gps_track,
     grid_streets,
     random_walk,
+    street_network,
+    synthetic_history,
     synthetic_runs,
 )
 
@@ -40,3 +42,20 @@ def test_synthetic_runs_is_reproducible():
     _, b = synthetic_runs(n_runs=3, seed=5)
     assert len(a) == 3
     assert all(np.array_equal(x, y) for x, y in zip(a, b, strict=True))
+
+
+def test_street_network_is_connected_and_irregular():
+    from street_sweeper.planner import StreetGraph
+
+    graph = street_network(n=6, drop=0.3, seed=4)
+    assert isinstance(graph, StreetGraph)
+    assert len(graph.edges) < len(grid_streets(6))
+    assert all(np.isfinite(graph.distance((0, 0), n)) for n in graph.nodes)
+    assert len(set(np.round(list(graph.lengths.values())))) > 10
+
+
+def test_synthetic_history_follows_the_network():
+    graph = street_network(n=5, seed=1)
+    a = synthetic_history(graph, (0, 0), n_runs=2, steps=5, seed=2)
+    b = synthetic_history(graph, (0, 0), n_runs=2, steps=5, seed=2)
+    assert len(a) == 2 and np.array_equal(a[0], b[0])
