@@ -19,3 +19,24 @@ def test_draw_streets_and_route():
     mark(ax, graph, (0, 0), "start")
     assert len(ax.lines) == len(graph.edges) + 2
     plt.close(fig)
+
+
+def test_attribution_and_curved_streets():
+    from street_sweeper.osm import sample_streets
+    from street_sweeper.plotting import attribution
+
+    graph = sample_streets()
+    fig, ax = plt.subplots()
+    draw_streets(ax, graph)
+    attribution(ax)
+    assert "OpenStreetMap" in ax.texts[0].get_text()
+    plt.close(fig)
+
+
+def test_an_empty_route_draws_nothing():
+    graph = street_network(n=4, seed=1)
+    route = plan_route(graph, (0, 0), (0, 0), 100.0, set(graph.edges))
+    fig, ax = plt.subplots()
+    draw_route(ax, graph, route, "red")
+    assert not ax.lines
+    plt.close(fig)

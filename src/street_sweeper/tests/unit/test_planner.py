@@ -112,3 +112,22 @@ def test_replanning_rounds_do_not_lower_the_total():
     plain = plan_loops(graph, (0, 0), 3, 2000.0, rounds=0, **kwargs)
     polished = plan_loops(graph, (0, 0), 3, 2000.0, rounds=2, **kwargs)
     assert sum(r.gain for r in polished) > sum(r.gain for r in plain)
+
+
+def test_a_street_longer_than_the_detour_is_still_driven():
+    # the curved street A-B is 300 m, but A-C-B is only 102 m
+    positions = {"A": (0.0, 0.0), "B": (100.0, 0.0), "C": (50.0, 10.0)}
+    curve = np.array([[0.0, 0.0], [50.0, 148.0], [100.0, 0.0]])
+    graph = StreetGraph(
+        {k: np.array(v) for k, v in positions.items()},
+        [("A", "B"), ("A", "C"), ("C", "B")],
+        {("A", "B"): curve},
+    )
+    assert graph.lengths[("A", "B")] > 290.0
+    route = plan_route(graph, "A", "A", 450.0, iterations=3)
+    assert ("A", "B") in route.segments
+    assert route.length <= 450.0 + 1e-6
+    # without the budget for the long street the route cannot cheat
+    short = plan_route(graph, "A", "A", 250.0, iterations=3)
+    assert ("A", "B") not in short.segments
+    assert short.length <= 250.0 + 1e-6

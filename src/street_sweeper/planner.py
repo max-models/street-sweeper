@@ -13,14 +13,16 @@ from __future__ import annotations
 import heapq
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from typing import Any
 
 import numpy as np
 import scope_profiler as sp
 
 from street_sweeper._profiling import PROFILE_TAGS
 
-#: An intersection of the street network.
-Node = tuple[int, int]
+#: An intersection of the street network: any hashable, sortable label, such as a grid
+#: index ``(ix, iy)`` or an OpenStreetMap node id.
+Node = Any
 #: A street segment, as its two nodes in sorted order.
 Segment = tuple[Node, Node]
 
@@ -41,6 +43,10 @@ class StreetGraph:
         Position ``(x, y)`` of each node in metres.
     edges : iterable
         The segments, each as a pair of nodes.
+    geometry : dict, optional
+        The curve of a segment as an array of shape ``(m, 2)`` in metres, from the
+        first to the second node of the segment's sorted key; a straight line when
+        a segment is missing. Segment lengths follow the curves.
     """
 
     def _all_pairs(self) -> tuple[np.ndarray, np.ndarray]:
@@ -66,14 +72,20 @@ class StreetGraph:
         return dist, nxt
 
     def __init__(
-        self, positions: dict[Node, np.ndarray], edges: Iterable[tuple[Node, Node]]
+        self,
+        positions: dict[Node, np.ndarray],
+        edges: Iterable[tuple[Node, Node]],
+        geometry: dict[Segment, np.ndarray] | None = None,
     ) -> None:
         """Build the graph and its shortest paths."""
         self.positions = {n: np.asarray(p, dtype=float) for n, p in positions.items()}
         self.edges: list[Segment] = sorted({segment(a, b) for a, b in edges})
         self.nodes: list[Node] = sorted(self.positions)
+        self.geometry = {
+            segment(*k): np.asarray(v) for k, v in (geometry or {}).items()
+        }
         self.lengths: dict[Segment, float] = {
-            e: float(np.linalg.norm(self.positions[e[0]] - self.positions[e[1]]))
+            e: float(np.linalg.norm(np.diff(self.curve(*e), axis=0), axis=1).sum())
             for e in self.edges
         }
         self.neighbours: dict[Node, list[Node]] = {n: [] for n in self.nodes}
@@ -82,6 +94,14 @@ class StreetGraph:
             self.neighbours[b].append(a)
         self._index = {n: i for i, n in enumerate(self.nodes)}
         self._dist, self._next = self._all_pairs()
+
+    def curve(self, a: Node, b: Node) -> np.ndarray:
+        """Return the points of the segment from ``a`` to ``b``, shape ``(m, 2)``."""
+        key = segment(a, b)
+        line = self.geometry.get(key)
+        if line is None:
+            line = np.array([self.positions[key[0]], self.positions[key[1]]])
+        return line if a == key[0] else line[::-1]
 
     def distance(self, a: Node, b: Node) -> float:
         """Return the length of the shortest path from ``a`` to ``b`` in metres."""
@@ -126,6 +146,15 @@ class Route:
     gain: float
 
 
+def _along(curve: np.ndarray, length: float, sample: float) -> np.ndarray:
+    """Return points spread evenly along a curve, about ``sample`` metres apart."""
+    steps = np.linalg.norm(np.diff(curve, axis=0), axis=1)
+    dist = np.concatenate([[0.0], np.cumsum(steps)])
+    count = max(int(length / sample), 2)
+    t = (np.arange(count) + 0.5) / count * dist[-1]
+    return np.column_stack([np.interp(t, dist, curve[:, k]) for k in range(2)])
+
+
 def covered_segments(
     graph: StreetGraph,
     tracks: Iterable[np.ndarray],
@@ -155,10 +184,7 @@ def covered_segments(
     fixes = np.vstack(list(tracks))
     covered: set[Segment] = set()
     for edge in graph.edges:
-        p, q = graph.positions[edge[0]], graph.positions[edge[1]]
-        count = max(int(graph.lengths[edge] / sample), 2)
-        t = (np.arange(count) + 0.5) / count
-        points = p + t[:, None] * (q - p)
+        points = _along(graph.curve(*edge), graph.lengths[edge], sample)
         gaps = np.linalg.norm(points[:, None, :] - fixes[None, :, :], axis=2).min(
             axis=1
         )
@@ -167,11 +193,17 @@ def covered_segments(
     return covered
 
 
-def _expand(graph: StreetGraph, waypoints: list[Node]) -> list[Node]:
-    """Join the waypoints by shortest paths into one list of nodes."""
-    nodes = [waypoints[0]]
-    for a, b in zip(waypoints[:-1], waypoints[1:], strict=True):
-        nodes.extend(graph.path(a, b)[1:])
+def _expand(
+    graph: StreetGraph, start: Node, end: Node, targets: list[tuple[Node, Node]]
+) -> list[Node]:
+    """Return the nodes of the route: shortest paths between the targets, each target street driven."""
+    nodes = [start]
+    here = start
+    for u, v in targets:
+        nodes.extend(graph.path(here, u)[1:])
+        nodes.append(v)
+        here = v
+    nodes.extend(graph.path(here, end)[1:])
     return nodes
 
 
@@ -180,8 +212,15 @@ def _used(nodes: list[Node]) -> set[Segment]:
     return {segment(a, b) for a, b in zip(nodes[:-1], nodes[1:], strict=True)}
 
 
-def _waypoints(start: Node, end: Node, targets: list[tuple[Node, Node]]) -> list[Node]:
-    return [start] + [n for t in targets for n in t] + [end]
+def _cost(
+    graph: StreetGraph, start: Node, end: Node, targets: list[tuple[Node, Node]]
+) -> float:
+    """Return the length of the route through the targets in metres."""
+    here, total = start, 0.0
+    for u, v in targets:
+        total += graph.distance(here, u) + graph.lengths[segment(u, v)]
+        here = v
+    return total + graph.distance(here, end)
 
 
 def _fill(
@@ -195,32 +234,41 @@ def _fill(
 ) -> list[tuple[Node, Node]]:
     """Insert target segments, best gain per extra metre first, while the budget holds."""
     targets = list(targets)
+    index = graph._index
+    dist = graph._dist
+    ends = np.array([[index[a], index[b]] for a, b in graph.edges])
+    lengths = np.array([graph.lengths[e] for e in graph.edges])
+    is_new = np.array([e in new for e in graph.edges])
+    edge_id = {e: i for i, e in enumerate(graph.edges)}
     while True:
-        waypoints = _waypoints(start, end, targets)
-        length = sum(
-            graph.distance(a, b)
-            for a, b in zip(waypoints[:-1], waypoints[1:], strict=True)
-        )
-        used = _used(_expand(graph, waypoints))
+        length = _cost(graph, start, end, targets)
+        free = is_new.copy()
+        for e in _used(_expand(graph, start, end, targets)):
+            free[edge_id[e]] = False
+        cand = np.flatnonzero(free)
+        if cand.size == 0:
+            return targets
+        before = np.array([index[start]] + [index[t[1]] for t in targets])
+        after = np.array([index[t[0]] for t in targets] + [index[end]])
+        direct = dist[before, after]
         best_score, best = 0.0, None
-        for e in new - used:
-            for pos in range(len(targets) + 1):
-                before = start if pos == 0 else targets[pos - 1][1]
-                after = end if pos == len(targets) else targets[pos][0]
-                for u, v in ((e[0], e[1]), (e[1], e[0])):
-                    extra = (
-                        graph.distance(before, u)
-                        + graph.lengths[e]
-                        + graph.distance(v, after)
-                        - graph.distance(before, after)
-                    )
-                    if length + extra > budget + _EPS:
-                        continue
-                    score = graph.lengths[e] / max(extra, _EPS)
-                    if rng is not None:
-                        score *= rng.uniform(0.7, 1.3)
-                    if score > best_score:
-                        best_score, best = score, (pos, (u, v))
+        for flip in (0, 1):
+            u, v = ends[cand, flip], ends[cand, 1 - flip]
+            extra = (
+                dist[before[None, :], u[:, None]]
+                + lengths[cand][:, None]
+                + dist[v[:, None], after[None, :]]
+                - direct[None, :]
+            )
+            score = lengths[cand][:, None] / np.maximum(extra, _EPS)
+            if rng is not None:
+                score = score * rng.uniform(0.7, 1.3, score.shape)
+            score[length + extra > budget + _EPS] = 0.0
+            row, pos = np.unravel_index(np.argmax(score), score.shape)
+            if score[row, pos] > best_score:
+                e = graph.edges[cand[row]]
+                best_score = score[row, pos]
+                best = (int(pos), (e[flip], e[1 - flip]))
         if best is None:
             return targets
         targets.insert(best[0], best[1])
@@ -233,7 +281,7 @@ def _route(
     targets: list[tuple[Node, Node]],
     covered: set[Segment],
 ) -> Route:
-    nodes = _expand(graph, _waypoints(start, end, targets))
+    nodes = _expand(graph, start, end, targets)
     used = _used(nodes)
     new = frozenset(used - covered)
     length = sum(
