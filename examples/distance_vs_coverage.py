@@ -16,7 +16,7 @@ budgets = [1000.0 * k for k in range(1, 11)]
 fresh = [plan_route(graph, home, home, b, iterations=60) for b in budgets]
 later = [plan_route(graph, home, home, b, covered, iterations=60) for b in budgets]
 
-fig, (ax, ax2) = plt.subplots(1, 2, figsize=(11, 5), constrained_layout=True)
+fig, (ax, ax2) = plt.subplots(2, 1, figsize=(6.5, 12), constrained_layout=True)
 km = [b / 1000 for b in budgets]
 ax.plot(km, [r.gain / 1000 for r in fresh], "o-", label="nothing run yet")
 ax.plot(km, [r.gain / 1000 for r in later], "s-", label="after 8 runs")

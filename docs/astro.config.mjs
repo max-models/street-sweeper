@@ -11,6 +11,7 @@ export default defineDocs({
 	nav: [
 		{ label: 'Getting started', link: '/getting-started/installation/' },
 		{ label: 'Design', link: '/design/' },
+		{ label: 'Algorithms', link: '/algorithms/' },
 		{ label: 'Examples', link: '/examples/' },
 		{ label: 'Development', link: '/development/docs/' },
 		{ label: 'API', link: '/api/street_sweeper/' },
@@ -24,6 +25,7 @@ export default defineDocs({
 			],
 		},
 		{ label: 'Design', slug: 'design' },
+		{ label: 'Algorithms and settings', slug: 'algorithms' },
 		{
 			label: 'Examples',
 			items: [

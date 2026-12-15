@@ -7,6 +7,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `method` setting of `plan_route` and `plan_loops` (`ruin_recreate`, `greedy`, `nearest`, `random`, `shortest`) and a `weights` setting that changes the prize per metre of each street, e.g. to avoid main roads; `StreetGraph.kinds` and `StreetGraph.weights`.
+- Example scripts: compare algorithms, time versus quality, avoid main roads, loops by method; an "Algorithms and settings" page.
 - `street_sweeper.osm`: real street networks from OpenStreetMap files (`scripts/fetch_osm.py` downloads them), with a bundled 0.6 km² sample of central Munich, and curved street segments in `StreetGraph`.
 - Real map example scripts: route, loops and new roads.
 - `street_sweeper.planner`: street graph, coverage matching of GPS tracks, `plan_route` (most new street from A to B within a distance) and `plan_loops` (several loops from home that together cover the most).

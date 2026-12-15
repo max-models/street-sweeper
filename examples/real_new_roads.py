@@ -26,7 +26,7 @@ print(
     f"new {graph.length(blind.segments - covered):.0f} m"
 )
 
-fig, axes = plt.subplots(1, 2, figsize=(11, 6), constrained_layout=True)
+fig, axes = plt.subplots(2, 1, figsize=(6.5, 12), constrained_layout=True)
 draw_streets(axes[0], graph, covered, title="History: dark streets are done")
 for xy in tracks:
     axes[0].plot(xy[:, 0], xy[:, 1], lw=0.6, alpha=0.5, color="C0", zorder=2)

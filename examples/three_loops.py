@@ -20,7 +20,7 @@ for k, run in enumerate(runs, start=1):
 assert abs(sum(r.gain for r in runs) - total) < 1e-6
 print(f"together: {total:.0f} m of {graph.length(graph.edges):.0f} m")
 
-fig, axes = plt.subplots(1, 4, figsize=(18, 5), constrained_layout=True)
+fig, axes = plt.subplots(4, 1, figsize=(6.5, 24), constrained_layout=True)
 draw_streets(axes[0], graph, union, title=f"All three: {total / 1000:.1f} km covered")
 for k, (ax, run) in enumerate(zip(axes[1:], runs, strict=True), start=1):
     draw_streets(axes[0], graph, union)

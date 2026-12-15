@@ -42,7 +42,9 @@ def _largest_part(graph: StreetGraph) -> StreetGraph:
     if len(best) == len(graph.nodes):
         return graph
     edges = [e for e in graph.edges if e[0] in best]
-    return StreetGraph({n: graph.positions[n] for n in best}, edges, graph.geometry)
+    return StreetGraph(
+        {n: graph.positions[n] for n in best}, edges, graph.geometry, graph.kinds
+    )
 
 
 def load_streets(
@@ -72,6 +74,7 @@ def load_streets(
 
     # runs of consecutive nodes of the ways that lie inside the bounding box
     runs: list[list[tuple[int, np.ndarray]]] = []
+    run_kind: list[str] = []
     for way in data["ways"]:
         current: list[tuple[int, np.ndarray]] = []
         for node, lat, lon in zip(way["nodes"], way["lat"], way["lon"], strict=True):
@@ -79,9 +82,13 @@ def load_streets(
                 current.append((node, project(lat, lon)))
             else:
                 runs.append(current)
+                run_kind.append(way.get("highway", ""))
                 current = []
         runs.append(current)
-    runs = [r for r in runs if len(r) > 1]
+        run_kind.append(way.get("highway", ""))
+    kept = [(r, k) for r, k in zip(runs, run_kind, strict=True) if len(r) > 1]
+    runs = [r for r, _ in kept]
+    run_kind = [k for _, k in kept]
 
     uses: dict[int, int] = defaultdict(int)
     for run in runs:
@@ -91,10 +98,11 @@ def load_streets(
 
     positions: dict[Node, np.ndarray] = {}
     geometry: dict = {}
+    kinds: dict = {}
     edges: list = []
     fresh = -1  # ids of the nodes added to split loops and parallel segments
 
-    def add(a: int, b: int, curve: list[np.ndarray]) -> None:
+    def add(a: int, b: int, curve: list[np.ndarray], kind: str) -> None:
         nonlocal fresh
         if a == b or segment(a, b) in geometry:
             # a loop or a second street between the same junctions: split it in two
@@ -103,24 +111,25 @@ def load_streets(
                 return
             node, fresh = fresh, fresh - 1
             positions[node] = curve[mid]
-            add(a, node, curve[: mid + 1])
-            add(node, b, curve[mid:])
+            add(a, node, curve[: mid + 1], kind)
+            add(node, b, curve[mid:], kind)
             return
         key = segment(a, b)
         line = np.array(curve if a == key[0] else curve[::-1])
         geometry[key] = line
+        kinds[key] = kind
         edges.append(key)
 
-    for run in runs:
+    for run, kind in zip(runs, run_kind, strict=True):
         start = 0
         for k in range(1, len(run)):
             if run[k][0] in junctions or k == len(run) - 1:
                 a, b = run[start][0], run[k][0]
                 positions[a], positions[b] = run[start][1], run[k][1]
-                add(a, b, [p for _, p in run[start : k + 1]])
+                add(a, b, [p for _, p in run[start : k + 1]], kind)
                 start = k
 
-    graph = StreetGraph(positions, edges, geometry)
+    graph = StreetGraph(positions, edges, geometry, kinds)
     return _largest_part(graph)
 
 
