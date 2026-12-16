@@ -32,9 +32,24 @@ page only draws.
 - **Options** choose the algorithm (see [Algorithms and settings](/street-sweeper/algorithms/)),
   the search effort and whether to avoid busy roads, which lowers the prize of primary,
   secondary and tertiary roads.
+- **Load tracks** reads GPX or FIT files of your own runs (several at once). The server
+  matches them to the streets with the [map matcher](/street-sweeper/map-matching/) and
+  answers with street ids; the files are not stored, and the page keeps only the ids in your
+  browser. Files that cannot be read are named in the message and skipped, and **Undo**
+  takes back a load.
 - Streets already run are drawn dark. **Mark as run** adds a planned route to them, so the
   next plan looks for other streets. **Add example history** fills the map with made-up
   runs to try it out.
+
+## Your own runs
+
+Load your GPX or FIT files and the streets they follow turn dark, with the coverage bar
+showing how much of the map you have run. The planner then looks for the rest.
+
+![The page after loading three files of public OpenStreetMap traces: the streets they follow are dark, and a planned route in red avoids them.](/street-sweeper/web-app-tracks.jpg)
+
+*Three files of public GPS traces (150 tracks, 66 km) loaded, and a route planned from A to
+B over the streets that are still new.*
 
 ## Figures
 
@@ -70,6 +85,7 @@ The server owns everything that needs the street graph; the page only draws and 
 | `street_sweeper.web.create_app` | FastAPI app: JSON API, the page and its static files. It takes any `StreetGraph` with a `projection`, so a network of your own city works too. |
 | `GET /api/network` | The streets as GeoJSON with `id`, `kind` and `length`, the centre and the methods offered. |
 | `POST /api/plan` | Snaps the clicks to the nearest junctions, plans with `plan_route` or `plan_loops` and returns coordinates, lengths, the street ids and a GPX string per route. Bad input is a 422, an impossible plan a 400. |
+| `POST /api/tracks` | Matches an uploaded GPX or FIT file (the request body, at most 25 MB) with `street_sweeper.matching` and returns the street ids, the number of tracks and their length. Nothing is stored. |
 | `POST /api/history` | The streets that made-up runs from a point cover. |
 | `street_sweeper.gpx` | Route to GPX 1.1, following the curves of the streets. |
 | `web/static` | One page, plain JavaScript and Leaflet (included, no build step). The streets already run are kept in the browser. |
@@ -78,5 +94,5 @@ The server owns everything that needs the street graph; the page only draws and 
 
 The page uses a small JSON API that you can call yourself: `GET /api/network` returns the
 streets as GeoJSON, `POST /api/plan` plans (a route or loops, with coordinates, lengths
-and GPX), and `POST /api/history` returns the streets that made-up runs cover. The
+and GPX), and `POST /api/tracks?name=run.gpx` takes the file as the request body and returns the streets it follows, and `POST /api/history` returns the streets that made-up runs cover. The
 interactive documentation is at `/docs`.

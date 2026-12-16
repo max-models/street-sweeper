@@ -12,6 +12,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Docs: the example figures are web figures (interactive, in the site's colours, with light and dark posters) made with `plasma-plots`, as in the other repos; the `docs` extra adds `plasma-plots[web]` and `kaleido`.
+- Web app: load GPX and FIT tracks (`POST /api/tracks`), matched with the hidden Markov model, which also replaces nearest-point matching for the example history.
 - `street_sweeper.tracks` (GPX and FIT readers, cutting at pauses and jumps) and `street_sweeper.matching` (hidden Markov model map matcher, `match_tracks` and `Matcher`); `scripts/fetch_traces.py` downloads public OpenStreetMap GPS traces; a "Map matching" page and example.
 - A web app: `street-sweeper serve` starts an interactive Leaflet map (FastAPI backend, optional `web` extra) where you click start and stop, set the distance, algorithm and weights, see the planned route and its new street length, and download it as GPX; `street_sweeper.gpx`, `street_sweeper.osm.LocalProjection` and `StreetGraph.projection`.
 - `alns` planning method (adaptive large neighbourhood search with 2-opt and simulated annealing), now the default, and an `exact` method (`street_sweeper.exact`, a mixed-integer program solved with HiGHS) that gives the optimum on small networks.
