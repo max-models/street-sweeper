@@ -33,7 +33,7 @@ optional-dependencies.dev = [
   "pyproject-fmt",
   "pyright",
   "ruff",
-  "street-sweeper[docs,test]",
+  "street-sweeper[docs,test,web]",
 ]
 optional-dependencies.docs = [
   "griffe",
@@ -42,13 +42,14 @@ optional-dependencies.docs = [
   "nbclient>=0.11",
   "nbformat>=5.11.1",
 ]
-optional-dependencies.test = [ "matplotlib>=3.10.9", "pytest", "pytest-cov" ]
+optional-dependencies.test = [ "fastapi>=0.162.5", "httpx", "uvicorn>=0.54.0", "matplotlib>=3.10.9", "pytest", "pytest-cov" ]
+optional-dependencies.web = [ "fastapi>=0.162.5", "uvicorn>=0.54.0" ]
 urls.Source = "https://github.com/max-models/street-sweeper"
 scripts.street-sweeper = "street_sweeper.main:main"
 
 [tool.setuptools]
 package-data."*" = [ "py.typed" ]
-package-data.street_sweeper = [ "data/*.json" ]
+package-data.street_sweeper = [ "data/*.json", "web/static/*", "web/static/vendor/leaflet/*", "web/static/vendor/leaflet/images/*" ]
 packages.find.where = [ "src" ]
 
 [tool.ruff]

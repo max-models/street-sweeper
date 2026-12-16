@@ -26,6 +26,7 @@ export default defineDocs({
 		},
 		{ label: 'Design', slug: 'design' },
 		{ label: 'Algorithms and settings', slug: 'algorithms' },
+		{ label: 'Web app', slug: 'web-app' },
 		{
 			label: 'Examples',
 			items: [

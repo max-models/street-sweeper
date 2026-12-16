@@ -26,7 +26,7 @@ With [uv](https://docs.astral.sh/uv/):
 
 ``` bash
 make install    # uv sync --extra dev, plus the pre-commit hooks
-uv run street-sweeper
+uv run street-sweeper serve
 ```
 
 Install the code and requirements with uv:
@@ -35,10 +35,11 @@ Install the code and requirements with uv:
 uv sync
 ```
 
-Run the code with:
+Start the web app, an interactive map that plans routes (open
+<http://127.0.0.1:8000>):
 
 ``` bash
-street-sweeper
+uv run --extra web street-sweeper serve
 ```
 
 The `test`, `docs` and `dev` extras install the test runner, the

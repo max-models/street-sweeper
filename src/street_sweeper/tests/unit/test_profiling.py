@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from unittest import mock
+
 import pytest
 import scope_profiler as sp
 
@@ -21,7 +23,8 @@ def _region_names(**setup_kwargs) -> set[str]:
     sp.setup(output=None, **setup_kwargs)
     # an application region, recorded either way
     with sp.region("user.run"):
-        main()
+        with mock.patch("uvicorn.run"):
+            main(["serve"])
     results = sp.finalize(verbose=False, return_results=True)
     return set(results.region_names)
 

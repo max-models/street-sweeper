@@ -54,6 +54,10 @@ class StreetGraph:
         a segment is missing. Segment lengths follow the curves.
     kinds : dict, optional
         The kind of each segment, e.g. the OpenStreetMap ``highway`` value.
+    projection : object, optional
+        Maps the metres of the network to latitude and longitude with an
+        ``inverse(xy)`` method, as :class:`street_sweeper.osm.LocalProjection`; needed to
+        draw the network on a map or write GPX.
     """
 
     def __init__(
@@ -62,12 +66,14 @@ class StreetGraph:
         edges: Iterable[tuple[Node, Node]],
         geometry: dict[Segment, np.ndarray] | None = None,
         kinds: dict[Segment, str] | None = None,
+        projection: Any = None,
     ) -> None:
         """Build the graph; shortest paths are computed when asked for."""
         self.positions = {n: np.asarray(p, dtype=float) for n, p in positions.items()}
         self.edges: list[Segment] = sorted({segment(a, b) for a, b in edges})
         edge_set = set(self.edges)
         self.nodes: list[Node] = sorted(self.positions)
+        self.projection = projection
         self.kinds = {
             segment(*k): v for k, v in (kinds or {}).items() if segment(*k) in edge_set
         }
