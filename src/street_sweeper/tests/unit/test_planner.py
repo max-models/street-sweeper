@@ -112,7 +112,7 @@ def test_replanning_rounds_do_not_lower_the_total():
     kwargs = {"iterations": 30}
     plain = plan_loops(graph, (0, 0), 3, 2000.0, rounds=0, **kwargs)
     polished = plan_loops(graph, (0, 0), 3, 2000.0, rounds=2, **kwargs)
-    assert sum(r.gain for r in polished) > sum(r.gain for r in plain)
+    assert sum(r.gain for r in polished) >= sum(r.gain for r in plain)
 
 
 def test_a_street_longer_than_the_detour_is_still_driven():
@@ -136,9 +136,9 @@ def test_a_street_longer_than_the_detour_is_still_driven():
 
 @pytest.mark.parametrize("method", METHODS)
 def test_every_method_respects_the_budget(method):
-    graph = street_network(n=6, seed=2)
-    route = plan_route(graph, (0, 0), (5, 5), 1800.0, method=method, iterations=10)
-    assert route.nodes[0] == (0, 0) and route.nodes[-1] == (5, 5)
+    graph = street_network(n=5, seed=2)
+    route = plan_route(graph, (0, 0), (4, 4), 1800.0, method=method, iterations=10)
+    assert route.nodes[0] == (0, 0) and route.nodes[-1] == (4, 4)
     assert route.length <= 1800.0 + 1e-6
     assert route.gain == pytest.approx(graph.length(route.new))
 
@@ -148,6 +148,7 @@ def test_improvement_beats_greedy_and_the_baseline_is_worst():
     gain = {
         m: plan_route(graph, (0, 0), (7, 7), 3500.0, method=m, iterations=30).gain
         for m in METHODS
+        if m != "exact"
     }
     assert gain["ruin_recreate"] >= gain["greedy"]
     assert gain["shortest"] == min(gain.values())

@@ -10,14 +10,16 @@ ruin-and-recreate improvement.
 
 from __future__ import annotations
 
-import heapq
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 import scope_profiler as sp
+from scipy.sparse import csr_array
+from scipy.sparse.csgraph import dijkstra
 
+from street_sweeper import search
 from street_sweeper._profiling import PROFILE_TAGS
 
 #: An intersection of the street network: any hashable, sortable label, such as a grid
@@ -27,6 +29,9 @@ Node = Any
 Segment = tuple[Node, Node]
 
 _EPS = 1e-6
+
+#: Rows of shortest distances kept per graph before the cache is dropped.
+_MAX_ROWS = 4096
 
 
 def segment(a: Node, b: Node) -> Segment:
@@ -51,28 +56,6 @@ class StreetGraph:
         The kind of each segment, e.g. the OpenStreetMap ``highway`` value.
     """
 
-    def _all_pairs(self) -> tuple[np.ndarray, np.ndarray]:
-        """Shortest distances and next hops between all node pairs (Dijkstra)."""
-        n = len(self.nodes)
-        dist = np.full((n, n), np.inf)
-        nxt = np.full((n, n), -1, dtype=int)
-        for src in self.nodes:
-            s = self._index[src]
-            dist[s, s] = 0.0
-            queue = [(0.0, src)]
-            while queue:
-                d, node = heapq.heappop(queue)
-                if d > dist[s, self._index[node]]:
-                    continue
-                for nb in self.neighbours[node]:
-                    nd = d + self.lengths[segment(node, nb)]
-                    if nd < dist[s, self._index[nb]] - _EPS:
-                        dist[s, self._index[nb]] = nd
-                        # the next hop from nb towards src is node
-                        nxt[s, self._index[nb]] = self._index[node]
-                        heapq.heappush(queue, (nd, nb))
-        return dist, nxt
-
     def __init__(
         self,
         positions: dict[Node, np.ndarray],
@@ -80,7 +63,7 @@ class StreetGraph:
         geometry: dict[Segment, np.ndarray] | None = None,
         kinds: dict[Segment, str] | None = None,
     ) -> None:
-        """Build the graph and its shortest paths."""
+        """Build the graph; shortest paths are computed when asked for."""
         self.positions = {n: np.asarray(p, dtype=float) for n, p in positions.items()}
         self.edges: list[Segment] = sorted({segment(a, b) for a, b in edges})
         edge_set = set(self.edges)
@@ -100,7 +83,29 @@ class StreetGraph:
             self.neighbours[a].append(b)
             self.neighbours[b].append(a)
         self._index = {n: i for i, n in enumerate(self.nodes)}
-        self._dist, self._next = self._all_pairs()
+        self.ends = np.array(
+            [[self._index[a], self._index[b]] for a, b in self.edges], dtype=int
+        ).reshape(-1, 2)
+        self.elen = np.array([self.lengths[e] for e in self.edges])
+        self.edge_id: dict[tuple[int, int], int] = {}
+        self.adj: list[list[tuple[int, int]]] = [[] for _ in self.nodes]
+        for k, (i, j) in enumerate(self.ends):
+            self.edge_id[(int(i), int(j))] = self.edge_id[(int(j), int(i))] = k
+            self.adj[i].append((int(j), k))
+            self.adj[j].append((int(i), k))
+        n = len(self.nodes)
+        weight = np.maximum(self.elen, 1e-9)
+        self._csr = csr_array(
+            (
+                np.concatenate([weight, weight]),
+                (
+                    np.concatenate([self.ends[:, 0], self.ends[:, 1]]),
+                    np.concatenate([self.ends[:, 1], self.ends[:, 0]]),
+                ),
+            ),
+            shape=(n, n),
+        )
+        self._rows: dict[int, tuple[np.ndarray, np.ndarray]] = {}
 
     def curve(self, a: Node, b: Node) -> np.ndarray:
         """Return the points of the segment from ``a`` to ``b``, shape ``(m, 2)``."""
@@ -110,17 +115,44 @@ class StreetGraph:
             line = np.array([self.positions[key[0]], self.positions[key[1]]])
         return line if a == key[0] else line[::-1]
 
+    def dist_row(self, i: int) -> np.ndarray:
+        """Return the distances in metres from node index ``i`` to all nodes.
+
+        The rows are computed with Dijkstra's algorithm when first asked for and
+        cached, so a plan touches only the rows of the intersections it uses.
+        """
+        if i not in self._rows:
+            if len(self._rows) >= _MAX_ROWS:
+                self._rows.clear()
+            dist, pred = dijkstra(
+                self._csr, directed=True, indices=i, return_predecessors=True
+            )
+            self._rows[i] = (dist, pred)
+        return self._rows[i][0]
+
+    def path_index(self, a: int, b: int) -> list[int]:
+        """Return the node indices of the shortest path from index ``a`` to ``b``."""
+        self.dist_row(b)
+        pred = self._rows[b][1]
+        path = [a]
+        while path[-1] != b:
+            path.append(int(pred[path[-1]]))
+        return path
+
     def distance(self, a: Node, b: Node) -> float:
         """Return the length of the shortest path from ``a`` to ``b`` in metres."""
-        return float(self._dist[self._index[a], self._index[b]])
+        return float(self.dist_row(self._index[b])[self._index[a]])
 
     def path(self, a: Node, b: Node) -> list[Node]:
         """Return the nodes of the shortest path from ``a`` to ``b``."""
-        nodes = [a]
-        while nodes[-1] != b:
-            hop = self._next[self._index[b], self._index[nodes[-1]]]
-            nodes.append(self.nodes[hop])
-        return nodes
+        return [self.nodes[i] for i in self.path_index(self._index[a], self._index[b])]
+
+    def edge_array(self, values: dict[Segment, float], default: float) -> np.ndarray:
+        """Return a value per segment from a dict, ``default`` where it has none."""
+        out = np.full(len(self.edges), default, dtype=float)
+        for e, v in values.items():
+            out[self.edge_id[(self._index[e[0]], self._index[e[1]])]] = v
+        return out
 
     def weights(self, **by_kind: float) -> dict[Segment, float]:
         """Return street weights from the kind of each segment, for ``weights=`` of the planners.
@@ -213,169 +245,21 @@ def covered_segments(
     return covered
 
 
-def _expand(
-    graph: StreetGraph, start: Node, end: Node, targets: list[tuple[Node, Node]]
-) -> list[Node]:
-    """Return the nodes of the route: shortest paths between the targets, each target street driven."""
-    nodes = [start]
-    here = start
-    for u, v in targets:
-        nodes.extend(graph.path(here, u)[1:])
-        nodes.append(v)
-        here = v
-    nodes.extend(graph.path(here, end)[1:])
-    return nodes
-
-
 def _used(nodes: list[Node]) -> set[Segment]:
     """Return the segments along a list of nodes."""
     return {segment(a, b) for a, b in zip(nodes[:-1], nodes[1:], strict=True)}
 
 
-def _cost(
-    graph: StreetGraph, start: Node, end: Node, targets: list[tuple[Node, Node]]
-) -> float:
-    """Return the length of the route through the targets in metres."""
-    here, total = start, 0.0
-    for u, v in targets:
-        total += graph.distance(here, u) + graph.lengths[segment(u, v)]
-        here = v
-    return total + graph.distance(here, end)
-
-
 #: The planning methods of :func:`plan_route`.
-METHODS = ("ruin_recreate", "greedy", "nearest", "random", "shortest")
-
-
-def _edge_arrays(graph: StreetGraph, prize: dict[Segment, float]):
-    """Return the end indices, lengths and prizes of all segments, and a segment lookup."""
-    index = graph._index
-    ends = np.array([[index[a], index[b]] for a, b in graph.edges])
-    lengths = np.array([graph.lengths[e] for e in graph.edges])
-    prizes = np.array([prize.get(e, 0.0) for e in graph.edges])
-    return ends, lengths, prizes, {e: i for i, e in enumerate(graph.edges)}
-
-
-def _fill(
-    graph: StreetGraph,
-    start: Node,
-    end: Node,
-    targets: list[tuple[Node, Node]],
-    prize: dict[Segment, float],
-    budget: float,
-    rng: np.random.Generator | None,
-) -> list[tuple[Node, Node]]:
-    """Insert target segments, best prize per extra metre first, while the budget holds."""
-    targets = list(targets)
-    index = graph._index
-    dist = graph._dist
-    ends, lengths, prizes, edge_id = _edge_arrays(graph, prize)
-    while True:
-        length = _cost(graph, start, end, targets)
-        free = prizes > 0
-        for e in _used(_expand(graph, start, end, targets)):
-            free[edge_id[e]] = False
-        cand = np.flatnonzero(free)
-        if cand.size == 0:
-            return targets
-        before = np.array([index[start]] + [index[t[1]] for t in targets])
-        after = np.array([index[t[0]] for t in targets] + [index[end]])
-        direct = dist[before, after]
-        best_score, best = 0.0, None
-        for flip in (0, 1):
-            u, v = ends[cand, flip], ends[cand, 1 - flip]
-            extra = (
-                dist[before[None, :], u[:, None]]
-                + lengths[cand][:, None]
-                + dist[v[:, None], after[None, :]]
-                - direct[None, :]
-            )
-            score = prizes[cand][:, None] / np.maximum(extra, _EPS)
-            if rng is not None:
-                score = score * rng.uniform(0.7, 1.3, score.shape)
-            score[length + extra > budget + _EPS] = 0.0
-            row, pos = np.unravel_index(np.argmax(score), score.shape)
-            if score[row, pos] > best_score:
-                e = graph.edges[cand[row]]
-                best_score = score[row, pos]
-                best = (int(pos), (e[flip], e[1 - flip]))
-        if best is None:
-            return targets
-        targets.insert(best[0], best[1])
-
-
-def _nearest(
-    graph: StreetGraph,
-    start: Node,
-    end: Node,
-    prize: dict[Segment, float],
-    budget: float,
-) -> list[tuple[Node, Node]]:
-    """Walk to the nearest unrun street again and again while the way home still fits."""
-    index = graph._index
-    dist = graph._dist
-    ends, lengths, prizes, edge_id = _edge_arrays(graph, prize)
-    targets: list[tuple[Node, Node]] = []
-    here, travelled = start, 0.0
-    while True:
-        free = prizes > 0
-        for e in _used(_expand(graph, start, end, targets)):
-            free[edge_id[e]] = False
-        cand = np.flatnonzero(free)
-        if cand.size == 0:
-            return targets
-        h = index[here]
-        best_key, best = None, None
-        for flip in (0, 1):
-            u, v = ends[cand, flip], ends[cand, 1 - flip]
-            reach = dist[h, u]
-            total = travelled + reach + lengths[cand] + dist[v, index[end]]
-            for row in np.flatnonzero(total <= budget + _EPS):
-                key = (reach[row], -prizes[cand[row]])
-                if best_key is None or key < best_key:
-                    e = graph.edges[cand[row]]
-                    best_key, best = key, (e[flip], e[1 - flip])
-        if best is None:
-            return targets
-        targets.append(best)
-        travelled += graph.distance(here, best[0]) + graph.lengths[segment(*best)]
-        here = best[1]
-
-
-def _random_walk(
-    graph: StreetGraph,
-    start: Node,
-    end: Node,
-    prize: dict[Segment, float],
-    budget: float,
-    rng: np.random.Generator,
-) -> list[Node]:
-    """Walk at random, preferring unrun streets, until the way home is all that fits."""
-    nodes = [start]
-    used: set[Segment] = set()
-    travelled = 0.0
-    while True:
-        here = nodes[-1]
-        options, weights = [], []
-        for nb in graph.neighbours[here]:
-            e = segment(here, nb)
-            if travelled + graph.lengths[e] + graph.distance(nb, end) <= budget + _EPS:
-                options.append(nb)
-                weights.append(
-                    1.0
-                    + 9.0
-                    * prize.get(e, 0.0)
-                    * (e not in used)
-                    / max(graph.lengths[e], _EPS)
-                )
-        if not options:
-            break
-        w = np.array(weights)
-        nb = options[int(rng.choice(len(options), p=w / w.sum()))]
-        used.add(segment(here, nb))
-        travelled += graph.lengths[segment(here, nb)]
-        nodes.append(nb)
-    return nodes + graph.path(nodes[-1], end)[1:]
+METHODS = (
+    "alns",
+    "ruin_recreate",
+    "greedy",
+    "nearest",
+    "random",
+    "shortest",
+    "exact",
+)
 
 
 def _make(
@@ -405,7 +289,7 @@ def plan_route(
     covered: Iterable[Segment] = (),
     iterations: int = 200,
     seed: int = 0,
-    method: str = "ruin_recreate",
+    method: str = "alns",
     weights: dict[Segment, float] | None = None,
 ) -> Route:
     """Plan the route from ``start`` to ``end`` that covers the most new street length.
@@ -443,6 +327,9 @@ def plan_route(
             The best of ``iterations`` random walks that prefer unrun streets.
         ``"shortest"``
             The shortest path, a baseline that ignores the budget beyond it.
+        ``"exact"``
+            A mixed-integer program, optimal but only for small networks; see
+            :func:`street_sweeper.exact.plan_route_exact` for the solve time limit.
     weights : dict, optional
         Prize per metre of a segment, default 1: below 1 the planner avoids a street,
         above 1 it seeks it. A weight of 0 makes a street earn nothing.
@@ -460,38 +347,42 @@ def plan_route(
             f"budget of {budget:.0f} m"
         )
     w = dict(weights or {})
-    prize = {e: graph.lengths[e] * w.get(e, 1.0) for e in graph.edges if e not in done}
+    if method == "shortest":
+        return _make(graph, graph.path(start, end), done, w)
+    if method == "exact":
+        from street_sweeper.exact import plan_route_exact
+
+        return plan_route_exact(graph, start, end, budget, done, w).route
+    prizes = (
+        graph.elen
+        * graph.edge_array(w, 1.0)
+        * (1.0 - graph.edge_array(dict.fromkeys(done, 1.0), 0.0))
+    )
+    s, t = graph._index[start], graph._index[end]
+    problem = search.Problem(graph, s, t, budget, prizes)
     rng = np.random.default_rng(seed)
 
-    def make(targets: list[tuple[Node, Node]]) -> Route:
-        return _make(graph, _expand(graph, start, end, targets), done, w)
+    def make(nodes: list[int]) -> Route:
+        return _make(graph, [graph.nodes[i] for i in nodes], done, w)
 
-    if method == "shortest":
-        return make([])
     if method == "nearest":
-        return make(_nearest(graph, start, end, prize, budget))
+        return make(search.nearest(problem).nodes())
     if method == "random":
-        best = make([])
+        best = make(graph.path_index(s, t))
         for _ in range(iterations):
-            route = _make(
-                graph, _random_walk(graph, start, end, prize, budget, rng), done, w
-            )
+            route = make(search.random_walk(problem, prizes, rng))
             if route.value > best.value:
                 best = route
         return best
-    best_targets = _fill(graph, start, end, [], prize, budget, None)
-    best = make(best_targets)
-    for _ in range(iterations if method == "ruin_recreate" else 0):
-        if not best_targets:
-            break
-        keep = [t for t in best_targets if rng.random() > 0.3]
-        if len(keep) == len(best_targets):
-            keep.pop(int(rng.integers(len(keep))))
-        targets = _fill(graph, start, end, keep, prize, budget, rng)
-        route = make(targets)
-        if (route.value, -route.length) > (best.value, -best.length) + (_EPS, 0.0):
-            best, best_targets = route, targets
-    return best
+    if method == "greedy":
+        state = search.State(problem)
+        search.fill(state)
+        return make(state.nodes())
+    if method == "ruin_recreate":
+        state = search.alns(problem, iterations, rng, ("random",), False, (0.3,))
+    else:
+        state = search.alns(problem, iterations, rng)
+    return make(state.nodes())
 
 
 @sp.profile("street_sweeper.plan_loops", tags=PROFILE_TAGS)
@@ -504,7 +395,7 @@ def plan_loops(
     rounds: int = 3,
     iterations: int = 100,
     seed: int = 0,
-    method: str = "ruin_recreate",
+    method: str = "alns",
     weights: dict[Segment, float] | None = None,
 ) -> list[Route]:
     """Plan ``runs`` loops from ``home`` that together cover the most new street length.

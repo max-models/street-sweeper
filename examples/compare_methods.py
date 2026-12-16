@@ -1,6 +1,6 @@
 """Compare algorithms
 
-The planner has five methods, chosen with the `method` setting. They plan the same 4 km route on the real street map of central Munich: the shortest path as a baseline, random walks, always running to the nearest unrun street, greedy insertion of the best street per extra metre, and greedy insertion improved by ruin and recreate. The map data is (c) OpenStreetMap contributors, available under the ODbL.
+The planner has several methods, chosen with the `method` setting. They plan the same 4 km route on the real street map of central Munich: the shortest path as a baseline, random walks, always running to the nearest unrun street, greedy insertion of the best street per extra metre, greedy insertion improved by ruin and recreate, and adaptive large neighbourhood search (ALNS). The map data is (c) OpenStreetMap contributors, available under the ODbL.
 """
 
 import time
@@ -10,6 +10,9 @@ import matplotlib.pyplot as plt
 from street_sweeper.osm import sample_streets
 from street_sweeper.planner import METHODS, plan_route
 from street_sweeper.plotting import attribution, draw_route, draw_streets, mark
+
+# the exact solver takes minutes on a network this size: see the optimality gap example
+METHODS = [m for m in METHODS if m != "exact"]
 
 graph = sample_streets()
 start = graph.nearest_node((60, 40))
