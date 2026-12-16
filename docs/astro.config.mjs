@@ -26,6 +26,7 @@ export default defineDocs({
 		},
 		{ label: 'Design', slug: 'design' },
 		{ label: 'Algorithms and settings', slug: 'algorithms' },
+		{ label: 'Map matching', slug: 'map-matching' },
 		{ label: 'Web app', slug: 'web-app' },
 		{
 			label: 'Examples',

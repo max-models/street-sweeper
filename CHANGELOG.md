@@ -7,6 +7,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `street_sweeper.tracks` (GPX and FIT readers, cutting at pauses and jumps) and `street_sweeper.matching` (hidden Markov model map matcher, `match_tracks` and `Matcher`); `scripts/fetch_traces.py` downloads public OpenStreetMap GPS traces; a "Map matching" page and example.
 - A web app: `street-sweeper serve` starts an interactive Leaflet map (FastAPI backend, optional `web` extra) where you click start and stop, set the distance, algorithm and weights, see the planned route and its new street length, and download it as GPX; `street_sweeper.gpx`, `street_sweeper.osm.LocalProjection` and `StreetGraph.projection`.
 - `alns` planning method (adaptive large neighbourhood search with 2-opt and simulated annealing), now the default, and an `exact` method (`street_sweeper.exact`, a mixed-integer program solved with HiGHS) that gives the optimum on small networks.
 - `street_sweeper.search`: the search core on node indices; insertion costs are kept in arrays and updated per insertion, streets that cannot fit the budget are dropped first.
