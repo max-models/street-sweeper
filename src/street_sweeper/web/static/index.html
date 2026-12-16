@@ -53,11 +53,13 @@
         <div class="bar"><div id="bar-fill"></div></div>
         <p id="coverage">Nothing run yet.</p>
         <div class="buttons">
+          <button id="load" type="button">Load tracks</button>
+          <input id="files" type="file" accept=".gpx,.fit" multiple hidden>
           <button id="history" type="button">Add example history</button>
           <button id="undo" type="button" hidden>Undo</button>
           <button id="clear" type="button">Clear</button>
         </div>
-        <p class="note">The example history is made up: random runs from the start point.</p>
+        <p class="note">Load GPX or FIT files of your runs; they are not stored, the page keeps only street ids. The example history is made up.</p>
       </section>
       <section id="results" hidden>
         <h2>Result</h2>
