@@ -1,6 +1,6 @@
-"""Real map route
+"""Route from A to B
 
-The same start-to-stop planning as in the synthetic example, on real streets: about 0.6 square kilometres of central Munich from OpenStreetMap, with the footpaths of a university campus and dual carriageways. The planner covers as much street length as it can between the two points. The map data is (c) OpenStreetMap contributors, available under the ODbL.
+Pick a start, a stop and a distance, and the planner finds the route that covers the most street length. The whole map is new here, so the only limit is the distance, and a longer budget buys detours through more streets. The map is about 0.6 square kilometres of central Munich, with the footpaths of a university campus and dual carriageways. The map data is (c) OpenStreetMap contributors, available under the ODbL.
 """
 
 import matplotlib.pyplot as plt

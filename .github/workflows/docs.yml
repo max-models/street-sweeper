@@ -24,14 +24,16 @@ jobs:
   docs:
     uses: max-models/maxpages/.github/workflows/docs.yml@v0
     with:
+      xvfb: true
       pre-build: uv run python docs/tools/examples.py
       smoke-paths: |
         getting-started/installation/index.html
         examples/index.html
         examples/synthetic-runs/index.html
         example-scripts/index.html
-        example-scripts/synthetic-runs/index.html
+        example-scripts/route-a-to-b/index.html
         api/street_sweeper/index.html
         api/street_sweeper/main/index.html
         examples/synthetic-runs/synthetic_runs.ipynb
-        example-scripts/synthetic-runs/plot-1.png
+        example-scripts/route-a-to-b/plot-1.plotly.json
+        example-scripts/route-a-to-b/plot-1.png

@@ -1,6 +1,6 @@
-"""Real map loops
+"""Loops from home
 
-Three loops of 2.5 km from a start in the middle of a real street map of central Munich, planned together so that they cover as many different streets as possible. The map data is (c) OpenStreetMap contributors, available under the ODbL.
+Three loops that start and end at home, planned together so that the second run avoids the streets of the first and the three cover as many different streets as possible within 2.5 km each, on the real street map of central Munich. The map data is (c) OpenStreetMap contributors, available under the ODbL.
 """
 
 import matplotlib.pyplot as plt

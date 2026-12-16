@@ -72,7 +72,7 @@ the tag `street_sweeper` to see where the time goes.
 | Setting | Effect |
 | --- | --- |
 | `budget` | The longest distance of one route in metres. A route at the shortest distance has no room for detours. |
-| `covered` | Streets already run: free to use, but they earn nothing. See [new roads only](/street-sweeper/example-scripts/new-roads-only/). |
+| `covered` | Streets already run: free to use, but they earn nothing. See [new roads only](/street-sweeper/example-scripts/new-roads/). |
 | `method` | The algorithm, from the table above. |
 | `iterations` | Rounds of improvement for `alns` and `ruin_recreate`, number of walks for `random`. More is better and slower, see [time versus quality](/street-sweeper/example-scripts/time-vs-quality/); 500 to 1000 is a good choice for a plan you will run. |
 | `weights` | A prize per metre for each street, default 1. `graph.weights(secondary=0.1)` makes the planner avoid secondary roads, see [avoid main roads](/street-sweeper/example-scripts/avoid-main-roads/). |
