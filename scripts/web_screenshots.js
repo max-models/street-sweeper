@@ -1,5 +1,6 @@
 // Take the figures of docs/src/content/docs/web-app.md with Playwright:
-//   node scripts/web_screenshots.js   (needs `street-sweeper serve --port 8766` running)
+//   node scripts/web_screenshots.js   (needs `street-sweeper serve --port 8766` running;
+//   set TRACKS_DIR to a folder of traces from scripts/fetch_traces.py for the tracks figure)
 // Map tiles are OpenStreetMap, shown with their attribution.
 const { chromium } = require("playwright");
 const out = "docs/public/";
@@ -34,6 +35,18 @@ const out = "docs/public/";
   await page.click("#plan");
   await page.waitForFunction(() => document.getElementById("message").textContent.startsWith("Planned"));
   await shot(page, "web-app-loops");
+  // Loaded tracks (only with TRACKS_DIR: a folder of GPX files, e.g. from fetch_traces.py)
+  if (process.env.TRACKS_DIR) {
+    page = await open({ width: 1280, height: 800 });
+    const dir = process.env.TRACKS_DIR;
+    await page.setInputFiles("#files", [0, 1, 2].map((k) => `${dir}/trackpoints-${k}.gpx`));
+    await page.waitForFunction(() => document.getElementById("message").textContent.startsWith("Loaded"));
+    await page.mouse.click(400, 600);
+    await page.mouse.click(800, 300);
+    await page.click("#plan");
+    await page.waitForFunction(() => document.getElementById("message").textContent.startsWith("Planned"));
+    await shot(page, "web-app-tracks");
+  }
   // Phone
   page = await open({ width: 390, height: 844 });
   await page.mouse.click(150, 400);

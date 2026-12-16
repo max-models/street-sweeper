@@ -12,27 +12,32 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from street_sweeper.gpx import route_lonlat, route_to_gpx
+from street_sweeper.matching import Matcher
 from street_sweeper.osm import sample_streets
 from street_sweeper.planner import (
     Route,
     Segment,
     StreetGraph,
-    covered_segments,
     plan_loops,
     plan_route,
 )
 from street_sweeper.synthetic import synthetic_history
+from street_sweeper.tracks import parse_fit, parse_gpx, split_tracks
 
 STATIC = Path(__file__).parent / "web" / "static"
 
 #: Methods the page offers; ``exact`` is left out because it can take minutes.
 WEB_METHODS = ("alns", "ruin_recreate", "greedy", "nearest", "random")
+
+#: Largest track file the page may upload, in bytes.
+MAX_UPLOAD = 25_000_000
 
 #: OpenStreetMap kinds counted as busy roads by the "avoid busy roads" setting.
 BUSY = ("primary", "secondary", "tertiary")
@@ -81,6 +86,7 @@ def create_app(graph: StreetGraph | None = None) -> FastAPI:
     app = FastAPI(title="street-sweeper")
 
     node_xy = np.array([graph.positions[n] for n in graph.nodes])
+    matcher = Matcher(graph)
 
     def snap(point: LatLon) -> int:
         xy = graph.projection.forward(point.lat, point.lon)
@@ -148,7 +154,39 @@ def create_app(graph: StreetGraph | None = None) -> FastAPI:
         tracks = synthetic_history(
             graph, home, request.runs, steps=120, seed=request.seed
         )
-        return {"covered": ids(covered_segments(graph, tracks))}
+        return {"covered": ids(matcher.covered(tracks))}
+
+    @app.post("/api/tracks")
+    async def tracks(request: Request, name: str) -> dict:
+        """Match an uploaded GPX or FIT file and return the streets it follows.
+
+        The file is the request body and ``name`` its file name, which says the
+        format. Nothing is stored: the answer holds street ids only.
+        """
+        suffix = Path(name).suffix.lower()
+        if suffix not in (".gpx", ".fit"):
+            raise HTTPException(422, f"{name}: only .gpx and .fit files can be loaded")
+        body = await request.body()
+        if len(body) > MAX_UPLOAD:
+            raise HTTPException(413, f"{name} is larger than {MAX_UPLOAD // 10**6} MB")
+
+        def work() -> dict:
+            parse = parse_gpx if suffix == ".gpx" else parse_fit
+            try:
+                found = split_tracks(parse(body))
+            except (ValueError, SyntaxError, IndexError, KeyError) as error:
+                raise HTTPException(422, f"{name}: not a valid file") from error
+            xy = [t.to_xy(graph.projection) for t in found]
+            lengths = matcher.covered_length(xy)
+            run = matcher.covered(xy)
+            return {
+                "covered": ids(run),
+                "tracks": len(found),
+                "track_km": sum(t.length() for t in found) / 1000,
+                "matched_km": sum(lengths.values()) / 1000,
+            }
+
+        return await run_in_threadpool(work)
 
     @app.post("/api/plan")
     def plan(request: PlanRequest) -> dict:

@@ -45,6 +45,7 @@ function km(m) {
   return (m / 1000).toFixed(2) + " km";
 }
 
+
 function say(text, error = false) {
   $("message").textContent = text;
   $("message").className = error ? "error" : "";
@@ -213,6 +214,41 @@ $("plan").addEventListener("click", async () => {
   } finally {
     drawPins();
   }
+});
+
+$("load").addEventListener("click", () => $("files").click());
+$("files").addEventListener("change", async () => {
+  const files = [...$("files").files];
+  $("files").value = "";
+  let tracks = 0;
+  let distance = 0;
+  let loaded = 0;
+  const failed = [];
+  const before = new Set(state.covered);
+  for (const [i, file] of files.entries()) {
+    say(`Matching ${file.name} (${i + 1} of ${files.length})…`);
+    try {
+      const response = await fetch(`/api/tracks?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : response.statusText);
+      data.covered.forEach((id) => state.covered.add(id));
+      tracks += data.tracks;
+      distance += data.track_km;
+      loaded += 1;
+    } catch (error) {
+      failed.push(error.message);
+    }
+  }
+  state.undo = before;
+  $("undo").hidden = loaded === 0;
+  drawStreets();
+  save();
+  let added = 0;
+  for (const id of state.covered) if (!before.has(id)) added += state.lengths[id];
+  const text = loaded
+    ? `Loaded ${tracks} tracks, ${distance.toFixed(1)} km: ${km(added)} of streets newly marked as run.`
+    : "No file could be loaded.";
+  say(failed.length ? `${text} ${failed.join("; ")}` : text, failed.length > 0 && loaded === 0);
 });
 
 $("history").addEventListener("click", async () => {

@@ -128,3 +128,36 @@ def test_plan_value_error(client, corners, monkeypatch):
 def test_history(client, corners):
     data = client.post("/api/history", json={"home": corners[0], "runs": 4}).json()
     assert data["covered"] and data["covered"] == sorted(data["covered"])
+
+
+def _upload(client, name, body):
+    return client.post("/api/tracks", params={"name": name}, content=body)
+
+
+def test_upload_gpx(client, graph):
+    nodes = graph.nodes
+    route = plan_route(graph, nodes[0], nodes[-1], 5000, set(), iterations=0)
+    response = _upload(client, "run.gpx", route_to_gpx(graph, route))
+    data = response.json()
+    assert response.status_code == 200 and data["tracks"] == 1
+    ids = {graph.edge_id[(graph._index[a], graph._index[b])] for a, b in route.segments}
+    found = set(data["covered"])
+    assert len(found & ids) >= 0.8 * len(ids) and len(found - ids) <= 0.2 * len(ids)
+    assert data["track_km"] == pytest.approx(route.length / 1000, rel=0.05)
+
+
+def test_upload_fit(client, graph):
+    from street_sweeper.tests.unit.test_tracks import _fit, _semi
+
+    lat, lon = graph.projection.inverse(graph.positions[graph.nodes[0]])
+    fixes = [(_semi(lat + k * 5e-5), _semi(lon), 1_000_000_000 + k) for k in range(30)]
+    data = _upload(client, "Run.FIT", _fit(fixes)).json()
+    assert data["tracks"] == 1
+
+
+def test_upload_errors(client, monkeypatch):
+    assert _upload(client, "run.tcx", b"<x/>").status_code == 422
+    assert _upload(client, "run.gpx", b"not xml").status_code == 422
+    assert _upload(client, "run.fit", b"not a fit file at all").status_code == 422
+    monkeypatch.setattr("street_sweeper.web.MAX_UPLOAD", 5)
+    assert _upload(client, "run.gpx", b"<gpx>too big</gpx>").status_code == 413
