@@ -1,12 +1,13 @@
-"""Real map new roads
+"""New roads only
 
-A history of earlier runs covers part of a real street map of central Munich, which is made up for the example: random runs from home with GPS noise, matched back to the streets. The planner then plans a route from A to B that adds as many new streets as it can. The map data is (c) OpenStreetMap contributors, available under the ODbL.
+A history of earlier runs covers part of the map: random runs from home with GPS noise, made up for the example, and matched back to the streets with the map matcher. The planner then plans a route from A to B that adds as many new streets as it can, and may reuse old streets to reach them. Without the history the same distance would run mostly streets that are done. The map data is (c) OpenStreetMap contributors, available under the ODbL.
 """
 
 import matplotlib.pyplot as plt
 
+from street_sweeper.matching import Matcher
 from street_sweeper.osm import sample_streets
-from street_sweeper.planner import covered_segments, plan_route
+from street_sweeper.planner import plan_route
 from street_sweeper.plotting import attribution, draw_route, draw_streets, mark
 from street_sweeper.synthetic import synthetic_history
 
@@ -14,7 +15,7 @@ graph = sample_streets()
 home = graph.nearest_node((330, 250))
 a, b = graph.nearest_node((60, 40)), graph.nearest_node((690, 720))
 tracks = synthetic_history(graph, home, n_runs=8, steps=120, seed=3)
-covered = covered_segments(graph, tracks)
+covered = Matcher(graph).covered(tracks)
 route = plan_route(graph, a, b, 4000.0, covered, iterations=60)
 blind = plan_route(graph, a, b, 4000.0, iterations=60)
 print(
