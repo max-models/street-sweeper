@@ -220,19 +220,28 @@ class Matcher:
                 add(s2.edge, s2.offset, 0.0 if y == 0 else graph.elen[s2.edge])
         return out
 
+    def covered_with_length(
+        self, tracks: Iterable[np.ndarray], min_fraction: float = 0.8
+    ) -> tuple[set[Segment], float]:
+        """Return the streets that tracks follow, and the metres they run on any street.
+
+        A street counts when the tracks together follow at least ``min_fraction`` of its
+        length, so two runs that each do one half finish it.
+        """
+        lengths = self.covered_length(tracks)
+        graph = self.graph
+        found = {
+            graph.edges[k]
+            for k, metres in lengths.items()
+            if metres >= min_fraction * graph.elen[k] - 1e-9
+        }
+        return found, sum(lengths.values())
+
     def covered(
         self, tracks: Iterable[np.ndarray], min_fraction: float = 0.8
     ) -> set[Segment]:
-        """Return the streets that tracks follow along at least ``min_fraction`` of their length."""
-        covered = set()
-        for track in tracks:
-            lengths = self.covered_length([track])
-            covered |= {
-                self.graph.edges[k]
-                for k, metres in lengths.items()
-                if metres >= min_fraction * self.graph.elen[k] - 1e-9
-            }
-        return covered
+        """Return the streets that tracks follow along at least ``min_fraction``."""
+        return self.covered_with_length(tracks, min_fraction)[0]
 
     def covered_length(self, tracks: Iterable[np.ndarray]) -> dict[int, float]:
         """Return the metres of each street covered by the tracks together."""
@@ -267,7 +276,7 @@ def match_tracks(
         GPS fixes of each run in the metres of the network, shape ``(m, 2)``; see
         :meth:`street_sweeper.tracks.Track.to_xy`.
     min_fraction : float
-        Share of a street that a run must follow for the street to count as run.
+        Share of a street that the runs together must follow for it to count as run.
     **settings
         Settings of :class:`Matcher`: ``sigma``, ``radius``, ``beta`` and so on.
     """

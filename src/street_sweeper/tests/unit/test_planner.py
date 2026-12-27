@@ -9,11 +9,11 @@ from street_sweeper.planner import (
     covered_segments,
     plan_loops,
     plan_route,
+    scaled_effort,
     segment,
 )
 from street_sweeper.synthetic import (
     grid_streets,
-    node_xy,
     street_network,
     synthetic_history,
 )
@@ -22,7 +22,7 @@ from street_sweeper.synthetic import (
 @pytest.fixture(scope="module")
 def grid() -> StreetGraph:
     edges = grid_streets(4)
-    return StreetGraph({n: node_xy(n) for e in edges for n in e}, edges)
+    return StreetGraph({n: 100.0 * np.array(n) for e in edges for n in e}, edges)
 
 
 def test_distance_and_path(grid):
@@ -64,7 +64,9 @@ def test_covered_streets_earn_nothing(grid):
 
 def test_history_changes_the_route():
     graph = street_network(n=6, seed=1)
-    covered = covered_segments(graph, synthetic_history(graph, (0, 0), seed=1))
+    covered = covered_segments(
+        graph, synthetic_history(graph, (0, 0), distance=1500.0, seed=1)
+    )
     aware = plan_route(graph, (0, 0), (5, 5), 2500.0, covered, iterations=30)
     blind = plan_route(graph, (0, 0), (5, 5), 2500.0, iterations=30)
     assert aware.gain > graph.length(blind.segments - covered)
@@ -79,7 +81,7 @@ def test_improvement_never_lowers_gain():
 
 def test_loops_start_at_home_and_gains_add_up():
     graph = street_network(n=6, seed=2)
-    runs = plan_loops(graph, (0, 0), 3, 1500.0, rounds=1, iterations=20)
+    runs = plan_loops(graph, (0, 0), [1500.0] * 3, rounds=1, iterations=20)
     assert len(runs) == 3
     for run in runs:
         assert run.nodes[0] == run.nodes[-1] == (0, 0)
@@ -90,13 +92,13 @@ def test_loops_start_at_home_and_gains_add_up():
 
 def test_loops_beat_one_repeated_loop():
     graph = street_network(n=6, seed=2)
-    runs = plan_loops(graph, (0, 0), 3, 1500.0, rounds=1, iterations=20)
+    runs = plan_loops(graph, (0, 0), [1500.0] * 3, rounds=1, iterations=20)
     single = plan_route(graph, (0, 0), (0, 0), 1500.0, iterations=20)
     assert sum(r.gain for r in runs) > single.gain
 
 
 def test_covered_segments_needs_the_whole_street(grid):
-    track = np.array([node_xy((x, 0)) for x in range(4)])
+    track = np.array([[100.0 * x, 0.0] for x in range(4)])
     dense = np.vstack([np.linspace(track[0], track[-1], 61)])
     assert covered_segments(grid, [dense]) == {
         ((0, 0), (1, 0)),
@@ -105,13 +107,14 @@ def test_covered_segments_needs_the_whole_street(grid):
     }
     crossing = np.linspace([-50.0, 50.0], [350.0, 50.0], 81)
     assert covered_segments(grid, [crossing]) == set()
+    assert covered_segments(grid, []) == set()
 
 
 def test_replanning_rounds_do_not_lower_the_total():
     graph = street_network(n=8, seed=2)
     kwargs = {"iterations": 30}
-    plain = plan_loops(graph, (0, 0), 3, 2000.0, rounds=0, **kwargs)
-    polished = plan_loops(graph, (0, 0), 3, 2000.0, rounds=2, **kwargs)
+    plain = plan_loops(graph, (0, 0), [2000.0] * 3, rounds=0, **kwargs)
+    polished = plan_loops(graph, (0, 0), [2000.0] * 3, rounds=2, **kwargs)
     assert sum(r.gain for r in polished) >= sum(r.gain for r in plain)
 
 
@@ -179,5 +182,32 @@ def test_weights_from_kinds():
         kinds={(1, 2): "primary", (2, 3): "path"},
     )
     assert graph.weights(primary=0.1) == {(1, 2): 0.1}
-    loops = plan_loops(graph, 1, 2, 400.0, rounds=1, iterations=3, method="greedy")
+    loops = plan_loops(graph, 1, [400.0] * 2, rounds=1, iterations=3, method="greedy")
     assert len(loops) == 2
+
+
+def test_loops_of_different_distances():
+    graph = street_network(n=7, seed=1)
+    budgets = [1000.0, 1000.0, 3000.0]
+    runs = plan_loops(graph, (3, 3), budgets, rounds=1, iterations=10)
+    for run, budget in zip(runs, budgets, strict=True):
+        assert run.length <= budget + 1e-6
+    assert runs[2].length > 2000.0
+
+
+def test_names_and_walk():
+    graph = StreetGraph(
+        {1: (0, 0), 2: (100, 0), 3: (200, 0)},
+        [(1, 2), (2, 3)],
+        names={(2, 1): "Long Street", (2, 3): "", (7, 8): "Elsewhere"},
+    )
+    assert graph.names == {(1, 2): "Long Street"}
+    assert graph.walk([3, 2, 1]).tolist() == [[200, 0], [100, 0], [0, 0]]
+    assert graph.walk([2]).tolist() == [[100, 0]]
+
+
+def test_scaled_effort_is_lower_on_a_large_map():
+    small = street_network(3, seed=0)
+    large = street_network(30, seed=0)
+    assert scaled_effort(small, 150) == 150
+    assert scaled_effort(large, 150) == round(150 * 800 / len(large.edges)) < 150

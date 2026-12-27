@@ -6,13 +6,13 @@ import { defineDocs } from '@max-models/maxpages';
 export default defineDocs({
 	repo: 'street-sweeper',
 	title: 'street-sweeper',
-	description: 'Plans runs that cover the streets you have not run yet, from your Strava history.',
+	description: 'Plans runs that cover the streets you have not run yet.',
 	pythonPackage: 'street_sweeper',
 	nav: [
 		{ label: 'Getting started', link: '/getting-started/installation/' },
-		{ label: 'Design', link: '/design/' },
-		{ label: 'Algorithms', link: '/algorithms/' },
+		{ label: 'Web app', link: '/web-app/' },
 		{ label: 'Examples', link: '/examples/' },
+		{ label: 'Algorithms', link: '/algorithms/' },
 		{ label: 'Development', link: '/development/docs/' },
 		{ label: 'API', link: '/api/street_sweeper/' },
 	],
@@ -24,15 +24,27 @@ export default defineDocs({
 				{ label: 'Quickstart', slug: 'getting-started/quickstart' },
 			],
 		},
-		{ label: 'Design', slug: 'design' },
-		{ label: 'Algorithms and settings', slug: 'algorithms' },
-		{ label: 'Map matching', slug: 'map-matching' },
-		{ label: 'Web app', slug: 'web-app' },
+		{
+			label: 'Guides',
+			items: [
+				{ label: 'Web app', slug: 'web-app' },
+				{ label: 'Your area', slug: 'your-area' },
+				{ label: 'Your runs', slug: 'your-runs' },
+			],
+		},
 		{
 			label: 'Examples',
 			items: [
 				{ autogenerate: { directory: 'examples' } },
 				{ label: 'Scripts', items: [{ autogenerate: { directory: 'example-scripts' } }] },
+			],
+		},
+		{
+			label: 'Background',
+			items: [
+				{ label: 'Algorithms and settings', slug: 'algorithms' },
+				{ label: 'Map matching', slug: 'map-matching' },
+				{ label: 'Design', slug: 'design' },
 			],
 		},
 		{

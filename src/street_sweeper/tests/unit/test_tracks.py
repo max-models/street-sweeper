@@ -1,4 +1,6 @@
+import gzip
 import struct
+import zipfile
 
 import numpy as np
 import pytest
@@ -6,8 +8,11 @@ import pytest
 from street_sweeper.osm import LocalProjection
 from street_sweeper.tracks import (
     Track,
+    decode_polyline,
     parse_fit,
     parse_gpx,
+    parse_tcx,
+    parse_tracks,
     read_tracks,
     split_tracks,
 )
@@ -71,8 +76,10 @@ def test_gpx_versions():
 
 def test_split_and_length():
     track = parse_gpx(GPX11)[0]
-    pieces = track.split(max_gap=60)
-    assert [len(p) for p in pieces] == [2]  # the 295 s gap cuts off a single fix
+    # 11 m in 295 s: the runner stood still, the run goes on
+    assert [len(p) for p in track.split(max_gap=60)] == [3]
+    pieces = track.split(max_gap=60, still=5.0)
+    assert [len(p) for p in pieces] == [2]  # the gap cuts off a single fix
     assert split_tracks([track], max_gap=600)[0].length() == pytest.approx(
         22.2, abs=0.3
     )
@@ -120,16 +127,98 @@ def test_fit_errors():
     assert parse_fit(_fit([(_semi(48.15), _semi(11.57), 1_100_000_000)])) == []
 
 
-def test_read_tracks(tmp_path):
-    (tmp_path / "a.gpx").write_text(GPX11)
-    (tmp_path / "sub").mkdir()
-    (tmp_path / "sub" / "b.GPX").write_text(GPX10)
-    (tmp_path / "c.fit").write_bytes(
+TCX = """
+<?xml version="1.0"?><TrainingCenterDatabase xmlns="http://x"><Track>
+<Trackpoint><Time>2026-01-01T10:00:00Z</Time><Position><LatitudeDegrees>48.15</LatitudeDegrees>
+<LongitudeDegrees>11.57</LongitudeDegrees></Position></Trackpoint>
+<Trackpoint><Time>2026-01-01T10:00:03Z</Time></Trackpoint>
+<Trackpoint><Time>2026-01-01T10:00:05Z</Time><Position><LatitudeDegrees>48.16</LatitudeDegrees>
+<LongitudeDegrees>11.57</LongitudeDegrees></Position></Trackpoint></Track><Track/>
+</TrainingCenterDatabase>"""
+
+
+def test_tcx():
+    (track,) = parse_tcx(TCX)  # the point without a position is skipped
+    assert track.lat.tolist() == [48.15, 48.16]
+    assert np.diff(track.time).tolist() == [5.0]
+
+
+def test_polyline():
+    # the example of the format's description
+    track = decode_polyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@")
+    assert np.allclose(track.lat, [38.5, 40.7, 43.252])
+    assert np.allclose(track.lon, [-120.2, -120.95, -126.453])
+    assert len(decode_polyline("")) == 0
+    for broken in ("_p~iF~ps|", "_p~iF", "é"):
+        with pytest.raises(ValueError, match="polyline"):
+            decode_polyline(broken)
+
+
+def test_compressed_and_broken_files(monkeypatch):
+    packed = gzip.compress(GPX10.encode())
+    assert len(parse_tracks("Run.GPX.gz", packed)) == 1
+    with pytest.raises(ValueError, match="not a valid"):
+        parse_tracks("run.gpx.gz", b"nothing")
+    with pytest.raises(ValueError, match="cut off"):
+        parse_tracks("run.gpx.gz", packed[:40])
+    with pytest.raises(ValueError, match="not a valid"):
+        parse_tracks("run.fit", _fit([(1, 1, 1), (2, 2, 2)])[:40])
+    with pytest.raises(ValueError, match=".gpx, .tcx or .fit"):
+        parse_tracks("run.kml", b"")
+    monkeypatch.setattr("street_sweeper.tracks.MAX_SIZE", 20)
+    with pytest.raises(ValueError, match="not a valid"):
+        parse_tracks("run.gpx.gz", packed)
+
+
+def _folder(root):
+    (root / "sub").mkdir(parents=True)
+    (root / "a.gpx").write_text(GPX11)
+    (root / "sub" / "b.GPX").write_text(GPX10)
+    (root / "c.fit").write_bytes(
         _fit([(_semi(48.15), _semi(11.57), 1), (_semi(48.1501), _semi(11.57), 2)])
     )
-    (tmp_path / "notes.txt").write_text("ignored")
-    assert len(read_tracks(tmp_path)) == 3
-    assert len(read_tracks(tmp_path / "a.gpx")) == 1
-    assert len(read_tracks(tmp_path / "c.fit")) == 1
-    with pytest.raises(ValueError, match="unsupported"):
-        read_tracks(tmp_path / "notes.txt")
+    (root / "notes.txt").write_text("ignored")
+    return root
+
+
+def test_read_tracks(tmp_path):
+    folder = _folder(tmp_path / "runs")
+    assert len(read_tracks(folder)) == 3
+    assert len(read_tracks(folder / "a.gpx")) == 1
+    assert len(read_tracks(folder / "c.fit")) == 1
+    with pytest.raises(ValueError, match="notes.txt"):
+        read_tracks(folder / "notes.txt")
+    with pytest.raises(FileNotFoundError, match="nowhere"):
+        read_tracks(folder / "nowhere")
+    (folder / "broken.gpx").write_text("<gpx")
+    with pytest.raises(ValueError, match="broken.gpx"):
+        read_tracks(folder)
+    problems = []
+    assert len(read_tracks(folder, on_error=problems.append)) == 3
+    assert len(problems) == 1 and "broken.gpx" in problems[0]
+
+
+@pytest.mark.parametrize("table", ["english", "other", None])
+def test_strava_export(tmp_path, table):
+    path = tmp_path / "export.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("export/activities/1.gpx.gz", gzip.compress(GPX10.encode()))
+        archive.writestr("export/activities/2.tcx", TCX)
+        archive.writestr("export/profile.jpg", b"")
+        if table:
+            kind, name = (
+                ("Activity Type", "Filename")
+                if table == "english"
+                else ("Aktivitätsart", "Dateiname")
+            )
+            rows = f"Id,{kind},{name}\n1,Run,activities/1.gpx.gz\n"
+            rows += "2,Ride,activities/2.tcx\n3,Run,\n"
+            archive.writestr("export/activities.csv", "\ufeff" + rows)
+    assert len(read_tracks(path)) == (1 if table == "english" else 2)
+    assert len(read_tracks(path, sports=("Ride",))) == (1 if table == "english" else 2)
+
+
+def test_not_an_archive(tmp_path):
+    (tmp_path / "x.zip").write_text("no")
+    with pytest.raises(ValueError, match="archive"):
+        read_tracks(tmp_path / "x.zip")

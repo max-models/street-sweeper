@@ -5,6 +5,29 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `cover_everything` plans the fewest loops from home that run every street, with a lower bound on the number of runs (`street_sweeper.postman`).
+- Command line: `plan`, `progress`, `fetch` and `strava` next to `serve`.
+- Maps of Munich, Barcelona, Venice, Manhattan and Amsterdam, and `fetch_streets` for any other area; street names on the map.
+- `street_sweeper.streets`: progress by street name, and directions for a route; `route_to_gpx(turns=True)` writes them as waypoints.
+- TCX, compressed and polyline tracks, whole Strava archives (`read_tracks`), and a client for the Strava API (`street_sweeper.strava`).
+- Web app: several maps, a form for new areas, a mode for every street, directions, progress by street, arrows on the routes.
+- Examples: cover every street, a week of training, streets by name, turn by turn, from a Strava export, five cities; the notebook "First plan" replaces "Synthetic runs". Docs pages "Your area" and "Your runs".
+
+### Changed
+
+- `plan_loops` takes a list of distances, one per loop, instead of a number of runs and one distance.
+- Planned routes repeat fewer streets and turn less (`street_sweeper.walks`).
+- `load_streets` leaves out footpaths unless the map asks for them, short dead ends and road tunnels, and joins the pieces of a street.
+- `split_tracks` no longer cuts a run at a pause without movement; runs together can finish a street in `Matcher.covered`.
+- Maps are drawn without axes, with a direction on each route.
+- The web app and the command line search with less effort on maps of more than 800 segments, and leave out loops without new streets.
+
+### Removed
+
+- `scripts/fetch_osm.py` (now `street-sweeper fetch`) and `synthetic.random_walk`, `gps_track`, `node_xy` and `synthetic_runs`.
+
 ### Changed
 
 - Examples: the synthetic and real map versions of route, loops and new roads are merged into "Route from A to B", "Loops from home" and "New roads only" (real map); "Loops by method" is part of "Compare algorithms"; the "Synthetic runs" script is dropped in favour of its notebook.
@@ -54,4 +77,3 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Package layout with a console entry point and pytest tests.
 - Astro + Starlight documentation site with executed tutorials and a generated API reference.
 - GitHub Actions for tests, ruff, pyright, tutorials, documentation and PyPI publishing.
-
