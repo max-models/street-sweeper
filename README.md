@@ -11,45 +11,57 @@ analysis](https://github.com/max-models/street-sweeper/actions/workflows/static_
 [![PyPI](https://img.shields.io/pypi/v/street-sweeper.png)](https://pypi.org/project/street-sweeper/)
 [![Python](https://img.shields.io/pypi/pyversions/street-sweeper.png)](https://pypi.org/project/street-sweeper/)
 
-Plans runs that cover the streets you have not run yet. It imports your
-runs from Strava, snaps them onto OpenStreetMap roads, and plans five
-runs from home that cover as many new streets as possible, exported as
-GPX files. Status: planning, see the
-[design](https://max-models.github.io/street-sweeper/design/). The
-repository holds only code: runs and routes are never committed.
+Run every street. street-sweeper plans runs that cover the streets you have not run yet: load
+the runs you have done, and get the next ones as GPX files, with as many new streets as the
+distance allows. It works for any place on OpenStreetMap, on your own computer.
 
-Documentation: <https://max-models.github.io/street-sweeper/>
+![Three planned loops from home over the streets already run](docs/public/web-app-loops.jpg)
 
-## Install
+*Three loops of 5 km from one front door, on the streets that earlier runs left out. Map data ©
+OpenStreetMap contributors, ODbL.*
 
-With [uv](https://docs.astral.sh/uv/):
+- **Plan** a route from A to B, several loops from home, or the fewest runs for every street of
+  a neighbourhood, with a proven lower bound.
+- **Load your runs** from GPX, TCX and FIT files, a Strava archive or a Strava account. A map
+  matcher finds the streets that a noisy track followed.
+- **Go** with a GPX file per run and the turns by street name, and see the progress by street.
 
-``` bash
-make install    # uv sync --extra dev, plus the pre-commit hooks
-uv run street-sweeper serve
-```
+Documentation: <https://max-models.github.io/street-sweeper/>, with
+[examples](https://max-models.github.io/street-sweeper/examples/) from Munich, Barcelona, Venice,
+New York and Amsterdam. The repository holds only code and maps: runs and routes are never
+committed.
 
-Install the code and requirements with uv:
+## Use it
 
-``` bash
-uv sync
-```
+With [uv](https://docs.astral.sh/uv/), start the web app and open <http://127.0.0.1:8000>:
 
-Start the web app, an interactive map that plans routes (open
-<http://127.0.0.1:8000>):
-
-``` bash
+```bash
 uv run --extra web street-sweeper serve
 ```
 
-The `test`, `docs` and `dev` extras install the test runner, the
-documentation tooling and the linters:
+Or plan three loops of 5 km from the command line:
 
-``` bash
-uv sync --extra dev
+```bash
+uv run street-sweeper plan --map munich --home 48.150 11.569 --distance 5 --runs 3 -o routes
+```
+
+Or in Python:
+
+```python
+from street_sweeper.osm import sample_streets
+from street_sweeper.planner import plan_loops
+
+graph = sample_streets("munich")
+home = graph.nearest_node((700, 600))
+for run in plan_loops(graph, home, [5000.0, 5000.0, 5000.0]):
+    print(f"{run.length:.0f} m, {run.gain:.0f} m of new streets")
 ```
 
 ## Development
+
+```bash
+make install  # uv sync --extra dev, and the pre-commit hooks
+```
 
 Formatting and linting use [ruff](https://docs.astral.sh/ruff/), type
 checking [pyright](https://microsoft.github.io/pyright/), run by
@@ -59,10 +71,6 @@ checking [pyright](https://microsoft.github.io/pyright/), run by
 make lint     # ruff check, ruff format --check, pyright
 make test     # pytest with coverage
 ```
-
-Commit messages follow [Conventional
-Commits](https://www.conventionalcommits.org/); see
-[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build docs
 
@@ -92,10 +100,7 @@ make readme
 
 ## Releases
 
-Before merging a release to `main`, update the version in
-`pyproject.toml`, `src/street_sweeper/__init__.py` and `CITATION.cff`
-(including its release date), and add the release notes to
-`CHANGELOG.md`. The push to `main` creates a GitHub release with a
+Before merging a release to `main`, update the version in `pyproject.toml` and add the release notes to `CHANGELOG.md`. The push to `main` creates a GitHub release with a
 `vX.Y.Z` tag and publishes the package to PyPI with trusted publishing
 (OIDC). The one-time PyPI and GitHub configuration is described in the
 [publishing

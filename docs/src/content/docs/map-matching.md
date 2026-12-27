@@ -1,6 +1,6 @@
 ---
 title: Map matching
-description: Read GPX and FIT tracks and find the streets they followed.
+description: How a noisy GPS track finds the streets it followed.
 ---
 
 The planner needs to know which streets you have already run. A GPS track is a list of
@@ -8,21 +8,22 @@ noisy points, so the streets it followed have to be found: map matching.
 
 ## Read tracks
 
-`street_sweeper.tracks` reads GPX (1.0 and 1.1) and FIT activity files, one file or a
-whole folder:
+`read_tracks` reads GPX, TCX and FIT files, a folder of them, or a Strava archive (see
+[Your runs](/street-sweeper/your-runs/)):
 
 ```python
 from street_sweeper.osm import sample_streets
 from street_sweeper.tracks import read_tracks, split_tracks
 
 graph = sample_streets()
-tracks = split_tracks(read_tracks("my_runs/"))  # cut at pauses and jumps
+tracks = split_tracks(read_tracks("my_runs/"))
 xy = [t.to_xy(graph.projection) for t in tracks]  # metres, like the network
 ```
 
-A `Track` has `lat`, `lon` and, when the file has them, `time`. `split_tracks` cuts a
-track where the recording paused (more than 60 s between fixes) or the position jumped
-(more than 200 m).
+A `Track` has `lat`, `lon` and, when the file has them, `time`. `split_tracks` cuts a track
+where the position jumped by more than 200 m, or where there is no fix for more than 60 s and
+the next one is more than 30 m away: nobody knows the way in between. A stop at a traffic
+light is no cut.
 
 ## Match them
 
@@ -42,42 +43,40 @@ the likelier the more the length of that route matches the distance between the 
 runner who passes the end of a side street does not turn into it, and a street running
 parallel 20 m away is not picked just because it is near. The Viterbi algorithm finds the
 most likely street for every fix. A street counts as run when the matched track follows at
-least 80% of it. Fixes with no street nearby, or with no route between them, start a new
+least 80% of it, in one run or in several together. Fixes with no street nearby, or with no route between them, start a new
 chain instead of forcing a match. Use `Matcher` directly to change the settings
 (`sigma`, `radius`, `beta`, `min_fraction`) or to ask how many metres of each street are
 covered.
 
 ## How good is it?
 
-The example [Map matching](/street-sweeper/example-scripts/map-matching/) plans three
-loops on the Munich map, makes noisy GPS fixes from them (a fix every 5 m, as a
-phone gives) and compares the streets found with the streets the runs followed.
+The example [Map matching](/street-sweeper/example-scripts/map-matching/) plans three loops on
+the Munich map, makes noisy fixes from them (one every 5 m) and compares the streets found
+with the streets the runs followed.
 
-| Noise | Nearest point: right / found | Hidden Markov model: right / found | Nearest point: found / true | Hidden Markov model: found / true |
+| Noise | Nearest point: right | Nearest point: found | Hidden Markov model: right | Hidden Markov model: found |
 | --- | --- | --- | --- | --- |
-| 5 m | 0.84 | 0.98 | 1.00 | 0.97 |
-| 10 m | 0.78 | 0.92 | 1.00 | 0.96 |
-| 15 m | 0.73 | 0.87 | 1.00 | 0.97 |
+| 3 m | 96% | 100% | 100% | 100% |
+| 9 m | 94% | 100% | 100% | 99% |
+| 15 m | 89% | 100% | 97% | 100% |
 
-(Precision is the share of the streets found that the run followed; recall is the share
-of the streets of the run that were found.) Nearest-point matching never misses a street,
-but with 10 m of noise a fifth of what it marks as run was not run. The model gives up 3%
-of recall for a precision about 14 points higher. Matching a run of 4 km takes about 0.2 s.
+*Right* is the share of the marked streets that were run, *found* the share of the streets run
+that are marked. The noise here is independent from fix to fix. A real watch drifts to one side
+for a while, between high buildings above all, so expect a few wrong streets there.
+
+Matching a run of 4 km takes about 0.1 s.
 
 ## Real tracks
 
-The traces on OpenStreetMap are public, and `scripts/fetch_traces.py` downloads those
-inside a bounding box as GPX:
+The traces on OpenStreetMap are public, and `scripts/fetch_traces.py` downloads those inside
+a bounding box as GPX:
 
 ```bash
-python scripts/fetch_traces.py 48.145 11.564 48.152 11.574 traces/
+uv run python scripts/fetch_traces.py 48.1445 11.560 48.1555 11.579 traces/
 ```
 
-On 2026-12-16 the public traces in the bundled Munich map were 158 tracks with 49,000
-points: cyclists, walkers and a few runners, recorded with all kinds of phones. Cut at
-gaps they are 4,200 short pieces. The hidden Markov model marks 367 streets (11.0 km of the
-13.5 km of the map) as followed, nearest-point matching marks 446 (12.4 km). The 1.5 km
-that only the nearest-point method marks are parallel and side streets next to a followed
-street. The traces belong to their authors and are shared under the terms of
-OpenStreetMap, so keep them out of the repository and publish matched street ids, not
-tracks.
+On 2026-12-27 the first 25,000 public points in the Munich map were 51 tracks of cyclists,
+walkers and a few runners, recorded with all kinds of phones. Both methods mark about half of
+the map: the model 108 segments (10.3 km), nearest-point matching 115 (10.2 km). There is no
+truth to compare with here. The traces belong to their authors, so keep them out of the
+repository.

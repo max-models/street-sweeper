@@ -25,6 +25,24 @@ CONTENT = DOCS / "src" / "content" / "docs" / "example-scripts"
 PUBLIC = DOCS / "public" / "example-scripts"
 # site-root path of PUBLIC; the PlotlyFigure component adds the base path
 URL = "/example-scripts"
+# the scripts in the order of the sidebar; others follow by name
+ORDER = [
+    "route_a_to_b",
+    "loops_from_home",
+    "week_of_training",
+    "cover_everything",
+    "new_roads",
+    "street_progress",
+    "avoid_main_roads",
+    "turn_by_turn",
+    "strava_export",
+    "cities",
+    "map_matching",
+    "distance_vs_coverage",
+    "compare_methods",
+    "time_vs_quality",
+    "optimality_gap",
+]
 PLOTLY_FIGURE = (
     "import PlotlyFigure from '@max-models/maxpages/components/PlotlyFigure.astro';"
 )
@@ -57,6 +75,9 @@ def web_figure(fig, stem: Path, alt: str) -> list[str]:
     from plasma_plots.plotting import PlotResult
 
     result = PlotResult(fig).to_plotly()
+    for note in result.fig.layout.annotations:
+        if note.font.color in ("black", "#000000", "rgb(0, 0, 0)", "rgba(0, 0, 0, 1)"):
+            note.font.color = None  # the text colour of the page, light or dark
     result.save(f"{stem}.plotly.json", alt=alt)
     attributes = [f'src="{URL}/{stem.parent.name}/{stem.name}.plotly.json"']
     try:
@@ -139,7 +160,10 @@ def main() -> None:
     plasma_plots.set_math("latex")
     shutil.rmtree(CONTENT, ignore_errors=True)
     shutil.rmtree(PUBLIC, ignore_errors=True)
-    examples = sorted(SOURCES.glob("*.py"))
+    rank = {name: k for k, name in enumerate(ORDER)}
+    examples = sorted(
+        SOURCES.glob("*.py"), key=lambda p: (rank.get(p.stem, len(ORDER)), p.stem)
+    )
     listing = []
     for order, source in enumerate(examples, start=1):
         title, summary = build_example(source, order)

@@ -1,45 +1,56 @@
 """New roads only
 
-A history of earlier runs covers part of the map: random runs from home with GPS noise, made up for the example, and matched back to the streets with the map matcher. The planner then plans a route from A to B that adds as many new streets as it can, and may reuse old streets to reach them. Without the history the same distance would run mostly streets that are done. The map data is (c) OpenStreetMap contributors, available under the ODbL.
+Twelve earlier runs from home already cover the usual streets. They are made up for this example, with GPS noise, and matched back to the streets like real recordings. The planner then finds the loop of 6 km that adds the most new streets, and uses the old ones only to get there. The same loop planned without the history repeats what is done. The map data is (c) OpenStreetMap contributors, available under the ODbL.
 """
 
 import matplotlib.pyplot as plt
 
-from street_sweeper.matching import Matcher
+from street_sweeper.matching import match_tracks
 from street_sweeper.osm import sample_streets
 from street_sweeper.planner import plan_route
-from street_sweeper.plotting import attribution, draw_route, draw_streets, mark
+from street_sweeper.plotting import (
+    ROUTE_COLOURS,
+    attribution,
+    draw_route,
+    draw_streets,
+    draw_track,
+    mark,
+)
 from street_sweeper.synthetic import synthetic_history
 
-graph = sample_streets()
-home = graph.nearest_node((330, 250))
-a, b = graph.nearest_node((60, 40)), graph.nearest_node((690, 720))
-tracks = synthetic_history(graph, home, n_runs=8, steps=120, seed=3)
-covered = Matcher(graph).covered(tracks)
-route = plan_route(graph, a, b, 4000.0, covered, iterations=60)
-blind = plan_route(graph, a, b, 4000.0, iterations=60)
+graph = sample_streets("munich")
+home = graph.nearest_node((700, 600))
+tracks = synthetic_history(graph, home, n_runs=12, distance=4000.0, seed=3)
+covered = match_tracks(graph, tracks)
+route = plan_route(graph, home, home, 6000.0, covered)
+blind = plan_route(graph, home, home, 6000.0)
+
+total = graph.length(graph.edges)
+print(f"{graph.length(covered) / 1000:.1f} of {total / 1000:.1f} km already run")
+print(f"planned with the history: {route.gain:.0f} m new in {route.length:.0f} m")
 print(
-    f"{graph.length(covered) / 1000:.1f} of {graph.length(graph.edges) / 1000:.1f} km already run"
-)
-print(f"planned: {route.length:.0f} m, new {route.gain:.0f} m")
-print(
-    f"planned without the history: {blind.length:.0f} m, "
-    f"new {graph.length(blind.segments - covered):.0f} m"
+    f"planned without it: {graph.length(blind.segments - covered):.0f} m new "
+    f"in {blind.length:.0f} m"
 )
 
-fig, axes = plt.subplots(2, 1, figsize=(6.5, 12), constrained_layout=True)
-draw_streets(axes[0], graph, covered, title="History: dark streets are done")
-for xy in tracks:
-    axes[0].plot(xy[:, 0], xy[:, 1], lw=0.6, alpha=0.5, color="C0", zorder=2)
+fig, ax = plt.subplots(figsize=(6.5, 6.2), constrained_layout=True)
 draw_streets(
-    axes[1],
+    ax, graph, covered, title=f"Twelve runs did {graph.length(covered) / total:.0%}"
+)
+for track in tracks:
+    draw_track(ax, track)
+mark(ax, graph, home, "home", "*")
+attribution(ax)
+
+fig, ax = plt.subplots(figsize=(6.5, 6.2), constrained_layout=True)
+draw_streets(
+    ax,
     graph,
     covered,
-    title=f"Planned: {route.length / 1000:.1f} km, {route.gain / 1000:.2f} km new",
+    title=f"The next run adds {route.gain / 1000:.1f} km",
+    labels=("still to run", "already run"),
 )
-draw_route(axes[1], graph, route, "#d1495b", width=2.5)
-for ax in axes:
-    mark(ax, graph, a, "A")
-    mark(ax, graph, b, "B", "s")
-    mark(ax, graph, home, "home", "*")
-    attribution(ax)
+draw_route(ax, graph, route, ROUTE_COLOURS[0], label="planned")
+mark(ax, graph, home, "home", "*")
+ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.03), ncols=3, frameon=False)
+attribution(ax)

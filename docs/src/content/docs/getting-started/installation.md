@@ -1,28 +1,30 @@
 ---
 title: Installation
-description: Create a Python environment and install street-sweeper.
+description: Install street-sweeper with uv.
 ---
 
-Install the package and its requirements with uv:
+street-sweeper needs Python 3.10 or newer and [uv](https://docs.astral.sh/uv/). Clone the
+repository and install it with the web app:
 
 ```bash
-uv sync
+git clone https://github.com/max-models/street-sweeper
+cd street-sweeper
+uv sync --extra web
 ```
 
-Run the code with:
+Check that it works:
 
 ```bash
-street-sweeper
+uv run street-sweeper --help
 ```
 
 ## Optional extras
 
-| Extra  | Installs                                                |
-| ------ | ------------------------------------------------------- |
-| `test` | `pytest` and `coverage`                                 |
-| `docs` | the notebook runner and griffe for the API reference    |
-| `dev`  | formatters and linters, plus the `test` and `docs` extras |
+| Extra | Installs |
+| --- | --- |
+| `web` | FastAPI and uvicorn for the [web app](/street-sweeper/web-app/) |
+| `test` | pytest, coverage, and what the tests need |
+| `docs` | Matplotlib, the notebook runner and griffe, for the examples and this site |
+| `dev` | linters and type checker, plus all of the above |
 
-```bash
-uv sync --extra dev
-```
+The planner, the map matcher and the command line need no extra.

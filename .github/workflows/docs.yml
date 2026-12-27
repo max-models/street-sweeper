@@ -29,11 +29,13 @@ jobs:
       smoke-paths: |
         getting-started/installation/index.html
         examples/index.html
-        examples/synthetic-runs/index.html
+        examples/first-plan/index.html
         example-scripts/index.html
         example-scripts/route-a-to-b/index.html
         api/street_sweeper/index.html
         api/street_sweeper/main/index.html
-        examples/synthetic-runs/synthetic_runs.ipynb
+        examples/first-plan/first_plan.ipynb
         example-scripts/route-a-to-b/plot-1.plotly.json
         example-scripts/route-a-to-b/plot-1.png
+        example-scripts/cover-everything/index.html
+        your-area/index.html
