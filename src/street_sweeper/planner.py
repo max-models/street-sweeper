@@ -1,16 +1,16 @@
 """Street network, coverage matching and route planning.
 
 The planner works on a street graph whose segments have a length in metres. A segment
-is *new* until a run has covered it; every planner maximises the total length of the
-new segments on a route, within a distance budget. Covering all new streets with
-limited distance is a prize-collecting arc routing problem, so the planner is a
-heuristic: greedy insertion of the best segment per extra metre, followed by
-ruin-and-recreate improvement.
+is *new* until a run has covered it; :func:`plan_route` and :func:`plan_loops` maximise
+the total length of the new segments within a distance budget, a prize-collecting arc
+routing problem. The search is in :mod:`street_sweeper.search`; the order in which a route
+runs its streets is chosen by :mod:`street_sweeper.walks`. To run every street, see
+:mod:`street_sweeper.postman`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -18,8 +18,9 @@ import numpy as np
 import scope_profiler as sp
 from scipy.sparse import csr_array
 from scipy.sparse.csgraph import dijkstra
+from scipy.spatial import KDTree
 
-from street_sweeper import search
+from street_sweeper import search, walks
 from street_sweeper._profiling import PROFILE_TAGS
 
 #: An intersection of the street network: any hashable, sortable label, such as a grid
@@ -58,6 +59,8 @@ class StreetGraph:
         Maps the metres of the network to latitude and longitude with an
         ``inverse(xy)`` method, as :class:`street_sweeper.osm.LocalProjection`; needed to
         draw the network on a map or write GPX.
+    names : dict, optional
+        The name of the street each segment belongs to.
     """
 
     def __init__(
@@ -67,6 +70,7 @@ class StreetGraph:
         geometry: dict[Segment, np.ndarray] | None = None,
         kinds: dict[Segment, str] | None = None,
         projection: Any = None,
+        names: dict[Segment, str] | None = None,
     ) -> None:
         """Build the graph; shortest paths are computed when asked for."""
         self.positions = {n: np.asarray(p, dtype=float) for n, p in positions.items()}
@@ -76,6 +80,11 @@ class StreetGraph:
         self.projection = projection
         self.kinds = {
             segment(*k): v for k, v in (kinds or {}).items() if segment(*k) in edge_set
+        }
+        self.names = {
+            segment(*k): v
+            for k, v in (names or {}).items()
+            if v and segment(*k) in edge_set
         }
         self.geometry = {
             segment(*k): np.asarray(v) for k, v in (geometry or {}).items()
@@ -120,6 +129,13 @@ class StreetGraph:
         if line is None:
             line = np.array([self.positions[key[0]], self.positions[key[1]]])
         return line if a == key[0] else line[::-1]
+
+    def walk(self, nodes: Sequence[Node]) -> np.ndarray:
+        """Return the points along the streets from node to node, shape ``(m, 2)``."""
+        parts = [
+            self.curve(a, b)[:-1] for a, b in zip(nodes[:-1], nodes[1:], strict=True)
+        ]
+        return np.vstack([*parts, self.positions[nodes[-1]][None, :]])
 
     def dist_row(self, i: int) -> np.ndarray:
         """Return the distances in metres from node index ``i`` to all nodes.
@@ -239,13 +255,14 @@ def covered_segments(
     sample : float
         Spacing in metres of the points tested along each segment.
     """
-    fixes = np.vstack(list(tracks))
+    tracks = [t for t in tracks if len(t)]
+    if not tracks:
+        return set()
+    tree = KDTree(np.vstack(tracks))
     covered: set[Segment] = set()
     for edge in graph.edges:
         points = _along(graph.curve(*edge), graph.lengths[edge], sample)
-        gaps = np.linalg.norm(points[:, None, :] - fixes[None, :, :], axis=2).min(
-            axis=1
-        )
+        gaps, _ = tree.query(points)
         if np.mean(gaps <= tol) >= min_fraction:
             covered.add(edge)
     return covered
@@ -314,16 +331,19 @@ def plan_route(
     covered : iterable of tuple
         Segments already run.
     iterations : int
-        Rounds of improvement for ``"ruin_recreate"`` and number of walks for
-        ``"random"``; the other methods ignore it.
+        Rounds of improvement for ``"alns"`` and ``"ruin_recreate"`` and number of
+        walks for ``"random"``; the other methods ignore it.
     seed : int
         Seed of the random generator.
     method : str
         How to plan, one of :data:`METHODS`:
 
+        ``"alns"``
+            Adaptive large neighbourhood search: greedy insertion, then remove part of
+            the route in one of several ways and fill it again, over and over. The best
+            choice for a plan you will run.
         ``"ruin_recreate"``
-            Greedy insertion, then repeatedly remove part of the route and fill it
-            again, keeping the better one. The best quality, and the slowest.
+            The same with one way to remove streets, keeping only better routes.
         ``"greedy"``
             Greedy insertion alone: the street with the best prize per extra metre
             first.
@@ -369,6 +389,7 @@ def plan_route(
     rng = np.random.default_rng(seed)
 
     def make(nodes: list[int]) -> Route:
+        nodes = walks.tidy(graph, nodes, prizes > 0)
         return _make(graph, [graph.nodes[i] for i in nodes], done, w)
 
     if method == "nearest":
@@ -395,8 +416,7 @@ def plan_route(
 def plan_loops(
     graph: StreetGraph,
     home: Node,
-    runs: int,
-    budget: float,
+    budgets: Sequence[float],
     covered: Iterable[Segment] = (),
     rounds: int = 3,
     iterations: int = 100,
@@ -404,7 +424,7 @@ def plan_loops(
     method: str = "alns",
     weights: dict[Segment, float] | None = None,
 ) -> list[Route]:
-    """Plan ``runs`` loops from ``home`` that together cover the most new street length.
+    """Plan loops from ``home``, one per budget, that together cover the most new street length.
 
     The loops are planned one after the other, each on the streets the earlier ones
     left, then each is planned again against the others for ``rounds`` rounds, which
@@ -417,10 +437,9 @@ def plan_loops(
         The street network.
     home : tuple
         Start and end intersection of every loop.
-    runs : int
-        Number of loops.
-    budget : float
-        Largest distance of one loop in metres.
+    budgets : sequence of float
+        Largest distance of each loop in metres: ``[5000] * 3`` for three equal loops,
+        ``[4000, 4000, 10000]`` for a week with a long run.
     covered : iterable of tuple
         Segments already run.
     rounds : int
@@ -440,18 +459,18 @@ def plan_loops(
     def value(segments) -> float:
         return float(sum(graph.lengths[e] * w.get(e, 1.0) for e in segments))
 
-    def plan(taken: set[Segment], k: int) -> Route:
+    def plan(k: int, taken: set[Segment], seed_: int) -> Route:
         return plan_route(
-            graph, home, home, budget, taken, iterations, k, method, weights
+            graph, home, home, budgets[k], taken, iterations, seed_, method, weights
         )
 
     routes: list[Route] = []
-    for k in range(runs):
-        routes.append(plan(done.union(*(r.segments for r in routes)), seed + k))
+    for k in range(len(budgets)):
+        routes.append(plan(k, done.union(*(r.segments for r in routes)), seed + k))
     for r in range(rounds):
-        for k in range(runs):
+        for k in range(len(budgets)):
             others = done.union(*(x.segments for j, x in enumerate(routes) if j != k))
-            better = plan(others, seed + 100 * (r + 1) + k)
+            better = plan(k, others, seed + 100 * (r + 1) + k)
             if better.value > value(routes[k].segments - others) + _EPS:
                 routes[k] = better
     # credit each street to the first run that uses it, so the gains add up
