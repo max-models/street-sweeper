@@ -23,6 +23,7 @@ classifiers = [
 # PyPI rejects direct references (name @ git+...), so only version ranges go here; the
 # max-models packages come from their devel branches through [tool.uv.sources]
 dependencies = [
+  "networkx>=3.4",
   "numpy",
   "scipy>=1.15.3",
   "scope-profiler>=0.9.0",

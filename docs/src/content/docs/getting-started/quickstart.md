@@ -1,62 +1,60 @@
 ---
 title: Quickstart
-description: Run the command line entry point of street-sweeper.
+description: Plan your first run on the map, from the command line or in Python.
 ---
 
-First, ensure that `street-sweeper` is [installed](/street-sweeper/getting-started/installation/).
+First [install](/street-sweeper/getting-started/installation/) street-sweeper. There are three
+ways to use it, and they give the same plans.
 
-## Basic usage
-
-After installation, you can run the application with:
+## On the map
 
 ```bash
-street-sweeper
+uv run street-sweeper serve
 ```
 
-which calls `street_sweeper.main.main` and prints a greeting.
+Open <http://127.0.0.1:8000>, click your start and press **Plan**. Each run has a button for
+its GPX file. More in [Web app](/street-sweeper/web-app/).
 
-## Use the package from Python
+## Command line
+
+Three loops of 5 km from a corner in Munich, written as GPX files into `routes/`:
+
+```bash
+uv run street-sweeper plan --map munich --home 48.150 11.569 --distance 5 --runs 3 -o routes
+```
+
+With the runs you have done, the plan goes for the streets that are left:
+
+```bash
+uv run street-sweeper plan --map munich --home 48.150 11.569 --distance 5 --tracks my_runs/
+```
+
+| Option | Effect |
+| --- | --- |
+| `--distance 4 6 10` | several distances: one loop for each |
+| `--stop LAT LON` | one run that ends somewhere else |
+| `--everything` | as many loops as it takes to run every street |
+| `--tracks PATH` | a track file, a folder of them, or a Strava archive |
+| `--avoid-busy` | prefer quiet streets |
+| `--directions` | print the turns with street names |
+
+`street-sweeper progress my_runs/ --map munich` lists how much of each street is done. For a
+map of your own area, see [Your area](/street-sweeper/your-area/).
+
+## In Python
 
 ```python
-from street_sweeper.main import main
+from street_sweeper.gpx import route_to_gpx
+from street_sweeper.osm import sample_streets
+from street_sweeper.planner import plan_loops
 
-main()
+graph = sample_streets("munich")
+home = graph.nearest_node((700, 600))  # metres from the lower left corner
+for k, run in enumerate(plan_loops(graph, home, [5000.0, 5000.0]), start=1):
+    print(f"{run.length:.0f} m, {run.gain:.0f} m of new streets")
+    with open(f"run-{k}.gpx", "w", encoding="utf-8") as file:
+        file.write(route_to_gpx(graph, run))
 ```
 
-See the [API reference](/street-sweeper/api/street_sweeper/) for every module and function.
-
-## Plan a route
-
-Plan the route from one intersection to another that covers the most new street length within a
-distance, on a made-up street network:
-
-```python
-from street_sweeper.planner import covered_segments, plan_route
-from street_sweeper.synthetic import street_network, synthetic_history
-
-graph = street_network(n=8, seed=2)
-covered = covered_segments(graph, synthetic_history(graph, (0, 0), seed=1))
-route = plan_route(graph, (0, 0), (7, 4), budget=3000.0, covered=covered)
-print(f"{route.length:.0f} m, {route.gain:.0f} m of new streets")
-```
-
-`plan_loops` plans several loops from home that together cover the most. The
-[example scripts](/street-sweeper/example-scripts/) show both with plots.
-
-## Profiling
-
-street-sweeper's coarse operations are [scope-profiler](https://github.com/max-models/scope-profiler)
-regions (`street_sweeper.main` here), tagged with the opt-in tag `street_sweeper`: they are
-off by default and cost a fraction of a microsecond per call. A code that profiles itself with
-scope-profiler turns them on with the tag:
-
-```python
-import scope_profiler as sp
-
-sp.setup(enable_tags=["street_sweeper"])
-```
-
-or without editing the code, with `SCOPE_PROFILER_ENABLE_TAGS=street_sweeper`,
-`scope-profiler run --enable-tag street_sweeper` or `enable_tags = ["street_sweeper"]` in the
-TOML configuration. New regions use `@sp.profile("street_sweeper.<name>", tags=PROFILE_TAGS)`
-with `PROFILE_TAGS` from the package's `_profiling` module.
+The [first plan](/street-sweeper/examples/first-plan/) notebook goes on from here, and the
+[examples](/street-sweeper/examples/) answer one question each.

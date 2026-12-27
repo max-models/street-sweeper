@@ -21,37 +21,67 @@ the trade-off on a real street map.
 | `shortest` | The shortest path from start to stop. | a baseline: it ignores the rest of the distance |
 | `exact` | A mixed-integer program, solved with HiGHS, with connectivity cuts added as needed. Optimal, but it takes seconds on 50 streets and minutes on 500. | benchmarks, and small networks |
 
-No heuristic is best everywhere. With few iterations on small grids, random walks are hard
-to beat; with 500 or more iterations `alns` is the closest to the optimum there. On the real
-street map of central Munich `alns` and `ruin_recreate` are about equal, and both give 7 to
-11% more new street than `greedy`. See
+On the maps of the package `alns` finds 11 to 24% more new street than `greedy`, and it is
+ahead of `ruin_recreate` by one or two per cent. See
 [compare algorithms](/street-sweeper/example-scripts/compare-methods/) and
 [time versus quality](/street-sweeper/example-scripts/time-vs-quality/).
+
+## Every street
+
+"Which run adds the most?" and "how do I run everything in the fewest runs?" are different
+questions. `cover_everything` answers the second one, route first and split second:
+
+1. Every street has to be run, and every junction where an odd number of streets meet has to
+   be left once more than the streets allow. Pairing up these junctions along the shortest ways
+   gives the least distance that must be run twice (the Chinese postman problem; a
+   minimum-weight perfect matching).
+2. The result is one long tour. Where it has a choice, it goes straight on and avoids turning
+   around.
+3. The tour is cut into loops from home, each within the distance: a dynamic program finds the
+   cut with the fewest runs, and among those the shortest. Twenty different tours are tried.
+
+The first step also gives a bound: no plan can be shorter than the streets plus the least
+repetition, so `bound` runs are needed in any case. From the middle of each map:
+
+| Map | Streets | 5 km per run | 10 km per run | Planning time |
+| --- | --- | --- | --- | --- |
+| Munich | 21.9 km | 7 runs (at least 6) | 3 runs (at least 3) | 1 s |
+| Barcelona | 27.3 km | 8 (7) | 4 (4) | 2 s |
+| Manhattan | 25.4 km | 7 (7) | 4 (4) | 1 s |
+| Amsterdam | 28.2 km | 9 (8) | 4 (4) | 2 s |
+| Venice, with footpaths | 44.8 km | 19 (13) | 8 (7) | 16 s |
+
+Where the two numbers agree, the plan is proven to have the fewest runs. The bound does not
+count the way from home to the streets, so with short runs the truth lies somewhere between.
+See [Cover every street](/street-sweeper/example-scripts/cover-everything/).
 
 ## How good and how fast
 
 The [optimality gap](/street-sweeper/example-scripts/optimality-gap/) example compares the
-heuristics with the exact optimum on six small networks. The shortfall of `alns` falls with
+heuristics with the exact optimum on five small networks. The shortfall of `alns` falls with
 the number of iterations:
 
-| `iterations` | 0 (greedy) | 25 | 100 | 500 | 1000 |
-| --- | --- | --- | --- | --- | --- |
-| mean shortfall to the optimum | 17% | 8% | 2.5% | 0.3% | 0.3% |
+| `iterations` | 0 (greedy) | 25 | 100 | 500 |
+| --- | --- | --- | --- | --- |
+| mean shortfall to the optimum | 18% | 8% | 4% | 1.6% |
 
-Larger networks only need more iterations. Shortest paths are computed one source at a time
-when they are needed, so memory does not grow with the square of the network, and streets that
-cannot fit the budget are dropped before the search starts. Planning on synthetic networks
-(ALNS, 100 iterations, a budget of 1.6 times the shortest path; the time to build the network
-is not included):
+On networks this small, the best of 300 random walks is as close (1%); on a real map, random
+walks need several times longer than `alns` for the same result.
 
-| intersections | streets | greedy | ALNS, 100 iterations |
+Shortest paths are computed one source at a time when they are needed, so memory does not grow
+with the square of the network, and streets that cannot fit the budget are dropped before the
+search starts. The time grows with the number of streets within reach and with the distance
+(a loop of 5 km, 150 iterations, on one core):
+
+| Map | Segments | `greedy` | `alns` |
 | --- | --- | --- | --- |
-| 900 | 1,500 | 0.01 s | 0.1 s |
-| 3,600 | 6,200 | 0.03 s | 0.6 s |
-| 10,000 | 17,000 | 0.16 s | 3 s |
+| Munich | 223 | 0.01 s | 0.5 s |
+| Amsterdam | 381 | 0.01 s | 0.8 s |
+| Venice, with footpaths | 2,001 | 0.4 s | 13 s |
 
-On the real street map of central Munich (480 streets, a 4 km route) `greedy` takes 0.02 s
-and `alns` with 300 iterations about 2.5 s, which gives 7 to 11% more new street than `greedy`.
+On maps with more than 800 segments the web app and the command line therefore do fewer
+iterations, in proportion to the size. In Venice, 60 instead of 150 take less than half the time
+and find 1% less new street.
 
 ## Benchmarking
 
@@ -74,17 +104,17 @@ the tag `street_sweeper` to see where the time goes.
 | `budget` | The longest distance of one route in metres. A route at the shortest distance has no room for detours. |
 | `covered` | Streets already run: free to use, but they earn nothing. See [new roads only](/street-sweeper/example-scripts/new-roads/). |
 | `method` | The algorithm, from the table above. |
-| `iterations` | Rounds of improvement for `alns` and `ruin_recreate`, number of walks for `random`. More is better and slower, see [time versus quality](/street-sweeper/example-scripts/time-vs-quality/); 500 to 1000 is a good choice for a plan you will run. |
+| `iterations` | Rounds of improvement for `alns` and `ruin_recreate`, number of walks for `random`. More is better and slower, see [time versus quality](/street-sweeper/example-scripts/time-vs-quality/); 100 to 300 is a good choice on a neighbourhood. |
 | `weights` | A prize per metre for each street, default 1. `graph.weights(secondary=0.1)` makes the planner avoid secondary roads, see [avoid main roads](/street-sweeper/example-scripts/avoid-main-roads/). |
 | `seed` | Seed of the random generator, so a plan can be repeated. |
-| `runs`, `rounds` | For `plan_loops`: the number of loops from home, and how often each is replanned against the others. |
+| `budgets`, `rounds` | For `plan_loops`: the distance of each loop from home, and how often each is replanned against the others. |
 
 ```python
 from street_sweeper.osm import sample_streets
 from street_sweeper.planner import plan_route
 
 graph = sample_streets()
-start, stop = graph.nearest_node((60, 40)), graph.nearest_node((690, 720))
+start, stop = graph.nearest_node((1150, 1000)), graph.nearest_node((200, 200))
 route = plan_route(
     graph,
     start,

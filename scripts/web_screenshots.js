@@ -1,62 +1,105 @@
-// Take the figures of docs/src/content/docs/web-app.md with Playwright:
-//   node scripts/web_screenshots.js   (needs `street-sweeper serve --port 8766` running;
-//   set TRACKS_DIR to a folder of traces from scripts/fetch_traces.py for the tracks figure)
-// Map tiles are OpenStreetMap, shown with their attribution.
+// Take the figures of docs/src/content/docs/web-app.md with Playwright, and check the page on
+// the way: any error in the console, or a step that does not finish, ends the script.
+//   uv run street-sweeper serve --port 8766 &
+//   node scripts/web_screenshots.js [track files...]
+// The track files are for the tracks figure, e.g. from scripts/fetch_traces.py.
 const { chromium } = require("playwright");
+const { execFileSync } = require("child_process");
 const out = "docs/public/";
+const tracks = process.argv.slice(2);
+
 (async () => {
-  const browser = await chromium.launch();
-  const shot = async (page, name) => {
-    await page.screenshot({ path: `${out}${name}.png` });
-    require("child_process").execSync(
-      `python3 -c "from PIL import Image; im=Image.open('${out}${name}.png').convert('RGB'); im.thumbnail((1400,1000)); im.save('${out}${name}.jpg',quality=80)" && rm ${out}${name}.png`,
-    );
-  };
-  const open = async (viewport) => {
-    const page = await browser.newPage({ viewport });
+  const proxy = process.env.HTTPS_PROXY;
+  const browser = await chromium.launch(
+    proxy ? { proxy: { server: proxy, bypass: "127.0.0.1" } } : {},
+  );
+  const open = async (options) => {
+    const context = await browser.newContext({ deviceScaleFactor: 2, ...options });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => fail(error.message));
     await page.goto("http://127.0.0.1:8766");
-    await page.waitForTimeout(1500);
+    await idle(page);
     return page;
   };
-  // A to B with example history
-  let page = await open({ width: 1280, height: 800 });
-  await page.mouse.click(400, 600);
-  await page.mouse.click(800, 300);
-  await page.click("#history");
-  await page.click("#plan");
-  await page.waitForFunction(() => document.getElementById("message").textContent.startsWith("Planned"));
-  await shot(page, "web-app");
-  // Options open, effort best
-  await page.click("summary");
-  await shot(page, "web-app-options");
-  // Loops from home
-  await page.selectOption("#effort", { index: 1 });
-  await page.click("#mode-loops");
-  await page.click("#plan");
-  await page.waitForFunction(() => document.getElementById("message").textContent.startsWith("Planned"));
-  await shot(page, "web-app-loops");
-  // Loaded tracks (only with TRACKS_DIR: a folder of GPX files, e.g. from fetch_traces.py)
-  if (process.env.TRACKS_DIR) {
-    page = await open({ width: 1280, height: 800 });
-    const dir = process.env.TRACKS_DIR;
-    await page.setInputFiles("#files", [0, 1, 2].map((k) => `${dir}/trackpoints-${k}.gpx`));
-    await page.waitForFunction(() => document.getElementById("message").textContent.startsWith("Loaded"));
-    await page.mouse.click(400, 600);
-    await page.mouse.click(800, 300);
+  const fail = (text) => {
+    console.error(text);
+    process.exit(1);
+  };
+  const idle = async (page) => {
+    await page.waitForFunction(() => !document.body.classList.contains("busy"), null, {
+      timeout: 60000,
+    });
+    if (await page.locator("#message.error").count()) {
+      fail(await page.textContent("#message"));
+    }
+    await page.waitForTimeout(2000); // the map images
+  };
+  const plan = async (page) => {
     await page.click("#plan");
-    await page.waitForFunction(() => document.getElementById("message").textContent.startsWith("Planned"));
+    await idle(page);
+    console.log(await page.textContent("#message"));
+  };
+  const shot = async (page, name, options = {}) => {
+    const png = `${out}${name}.png`;
+    await page.screenshot({ path: png, ...options });
+    execFileSync("python3", [
+      "-c",
+      `import os, sys
+from PIL import Image
+png = sys.argv[1]
+im = Image.open(png).convert("RGB")
+im.thumbnail((1600, 1700))
+im.save(png[:-3] + "jpg", quality=80)
+os.remove(png)`,
+      png,
+    ]);
+  };
+
+  // loops from home, over made-up earlier runs
+  let page = await open({ viewport: { width: 1280, height: 800 } });
+  await page.click("#history");
+  await idle(page);
+  await plan(page);
+  await shot(page, "web-app-loops");
+  await page.click(".card:nth-child(1) .select");
+  await page.click(".card:nth-child(1) summary");
+  await page.waitForTimeout(500);
+  await shot(page, "web-app-directions");
+
+  // from A to B
+  await page.click("[data-mode=route]");
+  await page.mouse.click(250, 650);
+  await plan(page);
+
+  // every street of another map
+  await page.selectOption("#maps", "manhattan");
+  await idle(page);
+  await page.click("[data-mode=everything]");
+  await page.fill("#budget", "8");
+  await plan(page);
+  await shot(page, "web-app-everything");
+
+  // recorded tracks
+  if (tracks.length) {
+    page = await open({ viewport: { width: 1280, height: 800 } });
+    await page.setInputFiles("#files", tracks);
+    await idle(page);
+    console.log(await page.textContent("#message"));
+    await page.evaluate(() => (document.getElementById("streets").open = true));
+    await page.locator("#streets").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
     await shot(page, "web-app-tracks");
   }
-  // Phone
-  page = await open({ width: 390, height: 844 });
-  await page.mouse.click(150, 400);
-  await page.mouse.click(260, 250);
+
+  // on a phone
+  page = await open({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
   await page.click("#history");
-  await page.click("#plan");
-  await page.waitForFunction(() => document.getElementById("message").textContent.startsWith("Planned"));
-  await page.screenshot({ path: `${out}web-app-phone.png`, fullPage: true });
-  require("child_process").execSync(
-    `python3 -c "from PIL import Image; im=Image.open('${out}web-app-phone.png').convert('RGB'); im.thumbnail((600,1700)); im.save('${out}web-app-phone.jpg',quality=80)" && rm ${out}web-app-phone.png`,
-  );
+  await idle(page);
+  await plan(page);
+  await shot(page, "web-app-phone", { fullPage: true });
   await browser.close();
 })();

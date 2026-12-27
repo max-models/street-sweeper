@@ -1,13 +1,16 @@
 ---
 title: street-sweeper
-description: Plans runs that cover the streets you have not run yet, from your Strava history.
+description: Plans runs that cover the streets you have not run yet.
 template: splash
 hero:
-  tagline: Five runs that cover as many new streets as possible, planned from your Strava history.
+  tagline: Run every street. Load the runs you have done, and get the next ones as GPX files, with as many new streets as the distance allows.
   actions:
     - text: Get started
-      link: /street-sweeper/getting-started/installation/
+      link: /street-sweeper/getting-started/quickstart/
       icon: right-arrow
+    - text: See examples
+      link: /street-sweeper/examples/
+      variant: minimal
     - text: View on GitHub
       link: https://github.com/max-models/street-sweeper
       icon: external
@@ -16,29 +19,34 @@ hero:
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
+![Three planned loops from home on a map of Munich, over the streets that are already run.](/street-sweeper/web-app-loops.jpg)
+
+*Three loops from one front door, planned together. Map data © OpenStreetMap contributors, ODbL.*
+
 ## How it works
 
 <CardGrid>
-	<Card title="Import" icon="download">
-		Pulls your runs from Strava and snaps each GPS track onto OpenStreetMap roads.
+	<Card title="Any place" icon="map">
+		Five cities are included, and the streets of your own area come from OpenStreetMap in one step.
 	</Card>
-	<Card title="Coverage" icon="approve-check">
-		Marks every street segment you have run, and keeps only that list, not the raw tracks.
+	<Card title="Your runs" icon="download">
+		Reads GPX, TCX and FIT files and Strava archives, and finds the streets that each track followed.
 	</Card>
-	<Card title="Plan" icon="rocket">
-		Splits the streets you have not run into five loops from home, each within a distance limit.
+	<Card title="A plan" icon="rocket">
+		One route from A to B, several loops from home, or the fewest runs for every street, each within your distance.
 	</Card>
-	<Card title="Export" icon="document">
-		One GPX file per route for your watch or phone, and a map in the browser.
+	<Card title="On the watch" icon="document">
+		A GPX file per run, with the turns by street name.
 	</Card>
 </CardGrid>
 
 ## Start here
 
 <CardGrid>
-	<LinkCard title="Design" href="/street-sweeper/design/" description="Platform, architecture and milestones." />
-	<LinkCard title="Installation" href="/street-sweeper/getting-started/installation/" description="Create an environment and install the package." />
-	<LinkCard title="Quickstart" href="/street-sweeper/getting-started/quickstart/" description="Run the command line entry point." />
-	<LinkCard title="Examples" href="/street-sweeper/examples/" description="Executed notebooks and complete scripts with their outputs." />
-	<LinkCard title="API reference" href="/street-sweeper/api/street_sweeper/" description="Generated from the docstrings." />
+	<LinkCard title="Quickstart" href="/street-sweeper/getting-started/quickstart/" description="Open the map, or plan from the command line or Python." />
+	<LinkCard title="Web app" href="/street-sweeper/web-app/" description="Plan on an interactive map." />
+	<LinkCard title="Your area" href="/street-sweeper/your-area/" description="Download the streets around your home." />
+	<LinkCard title="Your runs" href="/street-sweeper/your-runs/" description="Load files, a Strava archive or a Strava account." />
+	<LinkCard title="Examples" href="/street-sweeper/examples/" description="Fifteen scripts and a notebook, with their figures." />
+	<LinkCard title="API reference" href="/street-sweeper/api/street_sweeper/" description="Every module and function." />
 </CardGrid>

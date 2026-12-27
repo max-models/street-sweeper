@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import contextlib
+import io
 import json
 import os
 import re
@@ -25,17 +27,35 @@ CONTENT = DOCS / "src" / "content" / "docs" / "example-scripts"
 PUBLIC = DOCS / "public" / "example-scripts"
 # site-root path of PUBLIC; the PlotlyFigure component adds the base path
 URL = "/example-scripts"
+# the scripts in the order of the sidebar; others follow by name
+ORDER = [
+    "route_a_to_b",
+    "loops_from_home",
+    "week_of_training",
+    "cover_everything",
+    "new_roads",
+    "street_progress",
+    "avoid_main_roads",
+    "turn_by_turn",
+    "strava_export",
+    "cities",
+    "map_matching",
+    "distance_vs_coverage",
+    "compare_methods",
+    "time_vs_quality",
+    "optimality_gap",
+]
 PLOTLY_FIGURE = (
     "import PlotlyFigure from '@max-models/maxpages/components/PlotlyFigure.astro';"
 )
 
 
-def source_fence(code: str) -> str:
-    """Wrap the complete source without truncating long scripts."""
+def fence(text: str, language: str) -> str:
+    """Wrap a complete source or output without truncating it."""
     ticks = "```"
-    while ticks in code:
+    while ticks in text:
         ticks += "`"
-    return f"{ticks}python\n{code.rstrip()}\n{ticks}"
+    return f"{ticks}{language}\n{text.rstrip()}\n{ticks}"
 
 
 def figure_alt(fig, fallback: str) -> str:
@@ -57,6 +77,9 @@ def web_figure(fig, stem: Path, alt: str) -> list[str]:
     from plasma_plots.plotting import PlotResult
 
     result = PlotResult(fig).to_plotly()
+    for note in result.fig.layout.annotations:
+        if note.font.color in ("black", "#000000", "rgb(0, 0, 0)", "rgba(0, 0, 0, 1)"):
+            note.font.color = None  # the text colour of the page, light or dark
     result.save(f"{stem}.plotly.json", alt=alt)
     attributes = [f'src="{URL}/{stem.parent.name}/{stem.name}.plotly.json"']
     try:
@@ -73,7 +96,7 @@ def web_figure(fig, stem: Path, alt: str) -> list[str]:
 
 
 def build_example(source: Path, order: int) -> tuple[str, str]:
-    """Run one script and publish its docstring, source, and open figures."""
+    """Run one script and publish its docstring, open figures, output and source."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -95,7 +118,8 @@ def build_example(source: Path, order: int) -> tuple[str, str]:
     previous = Path.cwd()
     try:
         os.chdir(source.parent)
-        runpy.run_path(str(source), run_name="__main__")
+        with contextlib.redirect_stdout(io.StringIO()) as output_text:
+            runpy.run_path(str(source), run_name="__main__")
     finally:
         os.chdir(previous)
     plots = []
@@ -117,13 +141,15 @@ def build_example(source: Path, order: int) -> tuple[str, str]:
         "",
         sanitize_markdown(description) if description else "",
         "",
+        "\n\n".join(plots) if plots else "This example does not produce plots.",
+        "",
+    ]
+    if printed := output_text.getvalue().strip():
+        page += ["## Output", "", fence(printed, "text"), ""]
+    page += [
         "## Python source",
         "",
-        source_fence(code),
-        "",
-        "## Plots",
-        "",
-        "\n\n".join(plots) if plots else "This example does not produce plots.",
+        fence(code, "python"),
         "",
     ]
     CONTENT.mkdir(parents=True, exist_ok=True)
@@ -139,7 +165,10 @@ def main() -> None:
     plasma_plots.set_math("latex")
     shutil.rmtree(CONTENT, ignore_errors=True)
     shutil.rmtree(PUBLIC, ignore_errors=True)
-    examples = sorted(SOURCES.glob("*.py"))
+    rank = {name: k for k, name in enumerate(ORDER)}
+    examples = sorted(
+        SOURCES.glob("*.py"), key=lambda p: (rank.get(p.stem, len(ORDER)), p.stem)
+    )
     listing = []
     for order, source in enumerate(examples, start=1):
         title, summary = build_example(source, order)
@@ -152,8 +181,8 @@ def main() -> None:
     (CONTENT / "index.md").write_text(
         "---\ntitle: Scripts\ndescription: Complete Python scripts and their plots.\n"
         "sidebar:\n  order: 0\n---\n\n"
-        "Complete Python scripts are listed below. Each page shows the script and its plots, "
-        "interactive and in the site's colours.\n\n" + "\n".join(listing) + "\n"
+        "Each page shows the figures of a script, what it prints, and its complete source. The figures are "
+        "interactive.\n\n" + "\n".join(listing) + "\n"
     )
 
 

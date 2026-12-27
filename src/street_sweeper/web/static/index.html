@@ -4,67 +4,89 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>street-sweeper</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M6 26V10h10v12h10V6' fill='none' stroke='%23d1495b' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/></svg>">
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <header>
     <h1>street-sweeper</h1>
-    <p>Plan runs that cover the streets you have not run yet.</p>
+    <label class="map-choice"><span>Map</span> <select id="maps"></select></label>
+    <button id="new-area" type="button" hidden>New area</button>
   </header>
   <main>
     <div id="map" aria-label="Map"></div>
     <aside id="panel">
-      <section>
+      <form id="area-form" hidden>
+        <h2>New area</h2>
+        <p class="note">Move the map to your area. The streets inside the frame are downloaded from OpenStreetMap.</p>
+        <label class="field">Name <input id="area-title" type="text" maxlength="60" placeholder="Home"></label>
+        <label class="row"><span>Size</span><output id="area-out"></output></label>
+        <input id="area-radius" type="range" min="300" max="2000" step="100" value="700" aria-label="Size of the area">
+        <label class="check"><input id="area-paths" type="checkbox"> Count footpaths and steps as streets</label>
+        <div class="buttons">
+          <button id="area-get" class="primary" type="submit">Download streets</button>
+          <button id="area-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+      <section id="plan-section">
         <h2>Plan</h2>
-        <div class="segmented" role="group" aria-label="Kind of plan">
-          <button id="mode-route" class="on" type="button">A to B</button>
-          <button id="mode-loops" type="button">Loops from home</button>
+        <div class="segmented" role="group" aria-label="What to plan">
+          <button data-mode="loops" type="button">Loops</button>
+          <button data-mode="route" type="button">A to B</button>
+          <button data-mode="everything" type="button">Every street</button>
         </div>
+        <p id="mode-note" class="note"></p>
         <div class="points">
-          <button id="pick-start" class="pick on" type="button"><span class="dot start"></span><span id="start-label">Start: click the map</span></button>
-          <button id="pick-stop" class="pick" type="button"><span class="dot stop"></span><span id="stop-label">Stop: click the map</span></button>
+          <button id="pick-start" class="pick" type="button"><span class="dot start"></span><span id="start-label"></span></button>
+          <button id="pick-stop" class="pick" type="button"><span class="dot stop"></span><span id="stop-label"></span></button>
         </div>
-        <label class="row"><span>Distance <span class="note" id="budget-note">per route</span></span><output id="budget-out">4.0 km</output></label>
-        <input id="budget" type="range" min="1" max="15" step="0.5" value="4">
-        <div id="runs-row" hidden>
-          <label class="row"><span>Runs</span><output id="runs-out">3</output></label>
-          <input id="runs" type="range" min="1" max="5" step="1" value="3">
+        <label class="row" for="budget"><span>Longest distance</span><output id="budget-out"></output></label>
+        <input id="budget" type="range" min="1" max="30" step="0.5" value="5">
+        <div id="runs-row">
+          <label class="row" for="runs"><span>Runs</span><output id="runs-out"></output></label>
+          <input id="runs" type="range" min="1" max="7" step="1" value="3">
         </div>
-        <details>
+        <details id="options">
           <summary>Options</summary>
-          <label class="field">Algorithm
-            <select id="method"></select>
-          </label>
+          <label class="field">Algorithm <select id="method"></select></label>
           <label class="field">Search effort
             <select id="effort">
-              <option value="30">Fast</option>
+              <option value="50">Fast</option>
               <option value="150" selected>Normal</option>
               <option value="600">Best</option>
             </select>
           </label>
           <label class="check"><input id="avoid" type="checkbox"> Avoid busy roads</label>
         </details>
-        <button id="plan" class="primary" type="button" disabled>Plan route</button>
+        <button id="plan" class="primary" type="button">Plan</button>
         <p id="message" role="status"></p>
+      </section>
+      <section id="results" hidden>
+        <h2 id="results-title">Runs</h2>
+        <div id="cards"></div>
+        <div class="buttons">
+          <button id="download-all" type="button">Download all</button>
+          <button id="mark-all" type="button">Mark all as run</button>
+          <button id="discard" type="button">Discard</button>
+        </div>
       </section>
       <section>
         <h2>Streets run</h2>
         <div class="bar"><div id="bar-fill"></div></div>
-        <p id="coverage">Nothing run yet.</p>
+        <p id="coverage"></p>
         <div class="buttons">
           <button id="load" type="button">Load tracks</button>
-          <input id="files" type="file" accept=".gpx,.fit" multiple hidden>
-          <button id="history" type="button">Add example history</button>
+          <input id="files" type="file" accept=".gpx,.tcx,.fit,.gz" multiple hidden>
+          <button id="history" type="button">Try with made-up runs</button>
           <button id="undo" type="button" hidden>Undo</button>
           <button id="clear" type="button">Clear</button>
         </div>
-        <p class="note">Load GPX or FIT files of your runs; they are not stored, the page keeps only street ids. The example history is made up.</p>
-      </section>
-      <section id="results" hidden>
-        <h2>Result</h2>
-        <div id="cards"></div>
-        <button id="mark-all" type="button">Mark all as run</button>
+        <p class="note">GPX, TCX or FIT files of your runs. They are not stored: the page only remembers which streets are run.</p>
+        <details id="streets">
+          <summary>All streets</summary>
+          <ul id="street-list"></ul>
+        </details>
       </section>
     </aside>
   </main>

@@ -1,7 +1,8 @@
-"""Synthetic streets and GPS runs, for the docs, examples and tests.
+"""Made-up streets and GPS runs, for the docs, examples and tests.
 
-The data is made up: a square street grid in metres around a home point, and random
-walks along it with GPS noise. No real location or Strava data is involved.
+:func:`street_network` makes an irregular street grid in metres, and
+:func:`synthetic_history` runs loops with GPS noise on any network, also on a real map.
+No recorded runs are involved.
 """
 
 from __future__ import annotations
@@ -34,28 +35,6 @@ def grid_streets(n: int = 6) -> list[Edge]:
     return edges
 
 
-def node_xy(node: tuple[int, int], spacing: float = 100.0) -> np.ndarray:
-    """Return the position of a grid node in metres."""
-    return np.asarray(node, dtype=float) * spacing
-
-
-def random_walk(
-    edges: list[Edge], start: tuple[int, int], steps: int, rng: np.random.Generator
-) -> list[tuple[int, int]]:
-    """Walk ``steps`` segments along the streets, never turning straight back."""
-    neighbours: dict[tuple[int, int], list[tuple[int, int]]] = {}
-    for a, b in edges:
-        neighbours.setdefault(a, []).append(b)
-        neighbours.setdefault(b, []).append(a)
-    path = [start]
-    for _ in range(steps):
-        options = neighbours[path[-1]]
-        if len(path) > 1 and len(options) > 1:
-            options = [o for o in options if o != path[-2]]
-        path.append(options[rng.integers(len(options))])
-    return path
-
-
 def track_along(
     points: np.ndarray,
     sample: float = 10.0,
@@ -69,55 +48,6 @@ def track_along(
     t = np.arange(0.0, dist[-1] + 1e-9, sample)
     xy = np.column_stack([np.interp(t, dist, points[:, k]) for k in range(2)])
     return xy + rng.normal(0.0, noise, xy.shape)
-
-
-def gps_track(
-    path: list[tuple[int, int]],
-    spacing: float = 100.0,
-    sample: float = 10.0,
-    noise: float = 5.0,
-    rng: np.random.Generator | None = None,
-    positions: dict[tuple[int, int], np.ndarray] | None = None,
-) -> np.ndarray:
-    """Return noisy GPS fixes along a path, as an array of shape ``(m, 2)`` in metres.
-
-    Parameters
-    ----------
-    path : list of tuple
-        Grid nodes visited in order.
-    spacing : float
-        Distance between neighbouring intersections in metres.
-    sample : float
-        Distance between fixes in metres.
-    noise : float
-        Standard deviation of the position error in metres.
-    rng : numpy.random.Generator, optional
-        Random generator; a fixed seed is used when omitted.
-    positions : dict, optional
-        Position of each node in metres; the regular grid of ``spacing`` when omitted.
-    """
-    rng = rng or np.random.default_rng(0)
-    if positions is None:
-        points = np.array([node_xy(p, spacing) for p in path])
-    else:
-        points = np.array([positions[p] for p in path])
-    return track_along(points, sample, noise, rng)
-
-
-def synthetic_runs(
-    n_runs: int = 8, n: int = 6, steps: int = 14, seed: int = 0
-) -> tuple[list[Edge], list[np.ndarray]]:
-    """Return a street grid and ``n_runs`` noisy GPS tracks starting at its corner.
-
-    Every run starts at the home node ``(0, 0)`` and walks ``steps`` segments.
-    """
-    rng = np.random.default_rng(seed)
-    edges = grid_streets(n)
-    tracks = [
-        gps_track(random_walk(edges, (0, 0), steps, rng), rng=rng)
-        for _ in range(n_runs)
-    ]
-    return edges, tracks
 
 
 def _connected(positions: dict, edges: set) -> bool:
@@ -157,7 +87,7 @@ def street_network(
     rng = np.random.default_rng(seed)
     edges = grid_streets(n)
     positions = {
-        (ix, iy): node_xy((ix, iy)) + rng.normal(0.0, jitter, 2)
+        (ix, iy): 100.0 * np.array([ix, iy]) + rng.normal(0.0, jitter, 2)
         for ix in range(n)
         for iy in range(n)
     }
@@ -169,20 +99,49 @@ def street_network(
     return StreetGraph(positions, [e for e in edges if e in kept])
 
 
+def loop_runs(
+    graph: StreetGraph,
+    home: Node,
+    n_runs: int = 8,
+    distance: float = 4000.0,
+    seed: int = 0,
+) -> list[list[Node]]:
+    """Return the intersections of ``n_runs`` loops from ``home``, as people run them.
+
+    Each loop goes by the shortest way from one random place to the next, and home before
+    ``distance`` metres are over. Nothing is planned: the loops repeat streets, above all
+    those near home, as real runs do.
+    """
+    rng = np.random.default_rng(seed)
+    h = graph._index[home]
+    dh = graph.dist_row(h)
+    runs = []
+    for _ in range(n_runs):
+        walk, left, misses = [h], distance, 0
+        while misses < 10:
+            there = int(rng.integers(len(graph.nodes)))
+            step = float(graph.dist_row(walk[-1])[there])
+            if there == walk[-1] or step + dh[there] > left:
+                misses += 1
+                continue
+            walk += graph.path_index(walk[-1], there)[1:]
+            left -= step
+        walk += graph.path_index(walk[-1], h)[1:]
+        runs.append([graph.nodes[i] for i in walk])
+    return runs
+
+
 def synthetic_history(
     graph: StreetGraph,
     home: Node,
     n_runs: int = 8,
-    steps: int = 14,
+    distance: float = 4000.0,
+    noise: float = 5.0,
     seed: int = 0,
 ) -> list[np.ndarray]:
-    """Return ``n_runs`` noisy GPS tracks of random runs of ``steps`` segments from ``home``."""
+    """Return noisy GPS tracks of the runs of :func:`loop_runs`, in metres."""
     rng = np.random.default_rng(seed)
-    tracks = []
-    for _ in range(n_runs):
-        path = random_walk(graph.edges, home, steps, rng)
-        points = np.vstack(
-            [graph.curve(a, b) for a, b in zip(path[:-1], path[1:], strict=True)]
-        )
-        tracks.append(track_along(points, rng=rng))
-    return tracks
+    return [
+        track_along(graph.walk(nodes), noise=noise, rng=rng)
+        for nodes in loop_runs(graph, home, n_runs, distance, seed)
+    ]
