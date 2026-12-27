@@ -11,8 +11,8 @@ The site in `docs/` is built with [Astro](https://astro.build/) and
   (the `section` setting in `docs/package.json` publishes them under `examples/`). Each
   notebook is executed and its outputs (text, images, tables) are written into an MDX page.
 - **Example scripts**, a "Scripts" group of the Examples, built from the Python scripts in
-  `examples/` by `docs/tools/examples.py`. Each page shows the module docstring, the complete
-  source file, and its Matplotlib plots.
+  `examples/` by `docs/tools/examples.py`. Each page shows the module docstring, the figures,
+  the printed output and the complete source file.
 - **API reference**, generated from the docstrings by
   [starlight-pydocs](https://ewels.github.io/starlight-pydocs/), one page per module.
 
@@ -64,4 +64,8 @@ Math in `$...$` and `$$...$$` is rendered with KaTeX.
 
 Put a Python script in `examples/` with a module docstring. Its first line becomes the page
 title and the rest becomes the description. Leave Matplotlib figures open at the end of the
-script so the docs builder can save them as plots. The complete script is shown on the page.
+script: the docs builder turns them into web figures. Whatever the script prints is shown below
+them. `ORDER` in `docs/tools/examples.py` sets the order in the sidebar.
+
+Custom tick labels (`ax.set_xticks(ticks, labels)`) are lost in the conversion to a web figure:
+write such names as text beside the data instead.

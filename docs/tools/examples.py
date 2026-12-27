@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import contextlib
+import io
 import json
 import os
 import re
@@ -48,12 +50,12 @@ PLOTLY_FIGURE = (
 )
 
 
-def source_fence(code: str) -> str:
-    """Wrap the complete source without truncating long scripts."""
+def fence(text: str, language: str) -> str:
+    """Wrap a complete source or output without truncating it."""
     ticks = "```"
-    while ticks in code:
+    while ticks in text:
         ticks += "`"
-    return f"{ticks}python\n{code.rstrip()}\n{ticks}"
+    return f"{ticks}{language}\n{text.rstrip()}\n{ticks}"
 
 
 def figure_alt(fig, fallback: str) -> str:
@@ -94,7 +96,7 @@ def web_figure(fig, stem: Path, alt: str) -> list[str]:
 
 
 def build_example(source: Path, order: int) -> tuple[str, str]:
-    """Run one script and publish its docstring, source, and open figures."""
+    """Run one script and publish its docstring, open figures, output and source."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -116,7 +118,8 @@ def build_example(source: Path, order: int) -> tuple[str, str]:
     previous = Path.cwd()
     try:
         os.chdir(source.parent)
-        runpy.run_path(str(source), run_name="__main__")
+        with contextlib.redirect_stdout(io.StringIO()) as output_text:
+            runpy.run_path(str(source), run_name="__main__")
     finally:
         os.chdir(previous)
     plots = []
@@ -138,13 +141,15 @@ def build_example(source: Path, order: int) -> tuple[str, str]:
         "",
         sanitize_markdown(description) if description else "",
         "",
+        "\n\n".join(plots) if plots else "This example does not produce plots.",
+        "",
+    ]
+    if printed := output_text.getvalue().strip():
+        page += ["## Output", "", fence(printed, "text"), ""]
+    page += [
         "## Python source",
         "",
-        source_fence(code),
-        "",
-        "## Plots",
-        "",
-        "\n\n".join(plots) if plots else "This example does not produce plots.",
+        fence(code, "python"),
         "",
     ]
     CONTENT.mkdir(parents=True, exist_ok=True)
@@ -176,8 +181,8 @@ def main() -> None:
     (CONTENT / "index.md").write_text(
         "---\ntitle: Scripts\ndescription: Complete Python scripts and their plots.\n"
         "sidebar:\n  order: 0\n---\n\n"
-        "Complete Python scripts are listed below. Each page shows the script and its plots, "
-        "interactive and in the site's colours.\n\n" + "\n".join(listing) + "\n"
+        "Each page shows the figures of a script, what it prints, and its complete source. The figures are "
+        "interactive.\n\n" + "\n".join(listing) + "\n"
     )
 
 
