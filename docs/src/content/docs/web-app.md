@@ -29,7 +29,8 @@ Click the map to set your home, or drag the pin, and choose what to plan:
 
 The slider sets the longest distance of a run. **Options** has the algorithm (see
 [Algorithms and settings](/street-sweeper/algorithms/)), the search effort, and a switch to
-avoid busy roads.
+avoid busy roads. Maps with more than 800 segments are searched with less effort, to keep the
+waiting short.
 
 ![Every street of the West Village in New York in four coloured runs.](/street-sweeper/web-app-everything.jpg)
 

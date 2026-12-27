@@ -79,6 +79,10 @@ search starts. The time grows with the number of streets within reach and with t
 | Amsterdam | 381 | 0.01 s | 0.8 s |
 | Venice, with footpaths | 2,001 | 0.4 s | 13 s |
 
+On maps with more than 800 segments the web app and the command line therefore do fewer
+iterations, in proportion to the size. In Venice, 60 instead of 150 take less than half the time
+and find 1% less new street.
+
 ## Benchmarking
 
 `scripts/benchmark.py` plans a set of instances with every method and prints the new street

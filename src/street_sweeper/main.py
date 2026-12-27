@@ -28,6 +28,7 @@ from street_sweeper.planner import (
     StreetGraph,
     plan_loops,
     plan_route,
+    scaled_effort,
 )
 from street_sweeper.postman import cover_everything
 from street_sweeper.strava import Strava, StravaError
@@ -47,6 +48,10 @@ def home_folder() -> Path:
 
 def _warn(text: str) -> None:
     print(f"skipped {text}", file=sys.stderr)
+
+
+def _note(text: str) -> None:
+    print(text, file=sys.stderr)
 
 
 def _load_map(name: str) -> StreetGraph:
@@ -87,7 +92,7 @@ def _place(graph: StreetGraph, at: Sequence[float] | None) -> Node:
 def _fetch(args: argparse.Namespace) -> None:
     """Download the streets of an area."""
     box = args.box or bbox_around(args.around[0], args.around[1], args.radius)
-    path = fetch_streets(box, args.output, args.title, args.footpaths)
+    path = fetch_streets(box, args.output, args.title, args.footpaths, progress=_note)
     graph = load_streets(path)
     print(f"{path}: {graph.length(graph.edges) / 1000:.1f} km of streets")
 
@@ -100,7 +105,9 @@ def _plan(args: argparse.Namespace) -> None:
     metres = [1000 * d for d in args.distance]
     busy = dict.fromkeys(("primary", "secondary", "tertiary"), 0.1)
     settings = {
-        "iterations": args.iterations,
+        "iterations": scaled_effort(graph, 300)
+        if args.iterations is None
+        else args.iterations,
         "weights": graph.weights(**busy) if args.avoid_busy else None,
     }
     if args.everything:
@@ -120,6 +127,9 @@ def _plan(args: argparse.Namespace) -> None:
     else:
         budgets = metres * args.runs if len(metres) == 1 else metres
         routes = plan_loops(graph, home, budgets, covered, rounds=1, **settings)
+        routes = [r for r in routes if r.gain > 0]
+        if len(routes) < len(budgets):
+            print("no new streets within this distance for more runs")
     args.output.mkdir(parents=True, exist_ok=True)
     for k, route in enumerate(routes, start=1):
         path = args.output / f"run-{k}.gpx"
@@ -257,7 +267,9 @@ def _parser() -> argparse.ArgumentParser:
     plan.add_argument("--tracks", action="append", default=[], help=tracks)
     plan.add_argument("--avoid-busy", action="store_true", help="prefer quiet streets")
     plan.add_argument("--directions", action="store_true", help="print the turns")
-    plan.add_argument("--iterations", type=int, default=300, help="search effort")
+    plan.add_argument(
+        "--iterations", type=int, help="search effort (300, fewer on a large map)"
+    )
     plan.add_argument(
         "-o", "--output", type=Path, default=Path("routes"), help="folder for the files"
     )

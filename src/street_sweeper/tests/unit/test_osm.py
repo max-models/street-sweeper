@@ -194,8 +194,11 @@ def test_fetch_tries_other_servers(tmp_path):
         return answer
 
     settings = {"servers": ("a", "b"), "pause": 0.0, "post": post}
-    fetch_streets(BOX, tmp_path / "x.json", **settings)
+    lines = []
+    fetch_streets(BOX, tmp_path / "x.json", progress=lines.append, **settings)
     assert asked == ["a", "b", "a", "b"]
+    assert lines[:2] == ["asking a", "a did not answer: busy"]
+    assert lines[-1] == "asking b"
 
 
 def test_fetch_errors(tmp_path):

@@ -9,6 +9,7 @@ from street_sweeper.planner import (
     covered_segments,
     plan_loops,
     plan_route,
+    scaled_effort,
     segment,
 )
 from street_sweeper.synthetic import (
@@ -203,3 +204,10 @@ def test_names_and_walk():
     assert graph.names == {(1, 2): "Long Street"}
     assert graph.walk([3, 2, 1]).tolist() == [[200, 0], [100, 0], [0, 0]]
     assert graph.walk([2]).tolist() == [[100, 0]]
+
+
+def test_scaled_effort_is_lower_on_a_large_map():
+    small = street_network(3, seed=0)
+    large = street_network(30, seed=0)
+    assert scaled_effort(small, 150) == 150
+    assert scaled_effort(large, 150) == round(150 * 800 / len(large.edges)) < 150

@@ -45,6 +45,6 @@ graph = load_streets(path)
 A street that crosses the edge of the area ends at the last junction or bend inside it.
 
 The data comes from the public Overpass servers, which are sometimes busy: the download then
-tries the next server, three rounds in all. Map data © OpenStreetMap contributors, available
+tries the next server, three rounds in all, and says so. If none answers, try again later. Map data © OpenStreetMap contributors, available
 under the [Open Database License](https://www.openstreetmap.org/copyright): keep that line on
 maps you publish.

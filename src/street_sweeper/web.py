@@ -37,6 +37,7 @@ from street_sweeper.planner import (
     StreetGraph,
     plan_loops,
     plan_route,
+    scaled_effort,
 )
 from street_sweeper.postman import cover_everything
 from street_sweeper.streets import directions
@@ -221,7 +222,7 @@ class CityMap:
             graph.weights(**dict.fromkeys(BUSY, 0.1)) if request.avoid_busy else None
         )
         settings = {
-            "iterations": request.iterations,
+            "iterations": scaled_effort(graph, request.iterations),
             "method": request.method,
             "weights": weights,
         }
@@ -234,6 +235,9 @@ class CityMap:
         elif request.mode == "loops":
             budgets = [request.budget_m] * request.runs
             routes = plan_loops(graph, start, budgets, covered, rounds=1, **settings)
+            routes = [r for r in routes if r.gain > 0]
+            if not routes:
+                far = graph.length(set(graph.edges) - covered)
         else:
             if request.stop is None:
                 raise HTTPException(422, "a route needs a stop")

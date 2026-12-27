@@ -54,6 +54,7 @@ function element(tag, properties = {}, ...children) {
 }
 
 function say(text, error = false) {
+  state.said = text;
   $("message").textContent = text;
   $("message").className = error ? "error" : "";
 }
@@ -334,11 +335,16 @@ function setBusy(busy) {
 async function work(text, task) {
   setBusy(true);
   say(text);
+  const start = Date.now();
+  const clock = setInterval(() => {
+    $("message").textContent = `${state.said} ${Math.round((Date.now() - start) / 1000)} s`;
+  }, 1000);
   try {
     await task();
   } catch (error) {
     say(error.message, true);
   } finally {
+    clearInterval(clock);
     setBusy(false);
   }
 }
@@ -346,13 +352,13 @@ async function work(text, task) {
 async function openMap(id) {
   const network = await api(`/api/maps/${id}`);
   state.map = id;
-  state.total = network.total_m;
   state.streets = network.features.map((f) => ({
     id: f.properties.id,
     name: f.properties.name,
     length: f.properties.length,
     latlngs: f.geometry.coordinates.map(([lon, lat]) => [lat, lon]),
   }));
+  state.total = state.streets.reduce((sum, s) => sum + s.length, 0);
   state.byName = new Map();
   for (const s of state.streets) {
     if (!s.name) continue;

@@ -66,6 +66,12 @@ def test_plan_everything(tmp_path, capsys):
     assert "too far away" in capsys.readouterr().out
 
 
+def test_no_empty_runs(tmp_path, capsys):
+    main(["plan", "--distance", "0.2", "--runs", "2", "-o", str(tmp_path)])
+    assert not list(tmp_path.iterdir())
+    assert "no new streets within this distance" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(
     ("arguments", "text"),
     [
@@ -97,7 +103,8 @@ def test_progress(capsys, run_file, tmp_path):
 def test_fetch(tmp_path, capsys, monkeypatch):
     asked = []
 
-    def fetch(box, path, title, footpaths):
+    def fetch(box, path, title, footpaths, progress):
+        progress("asking a server")
         asked.append((box, title, footpaths))
         (tmp_path / "map.json").write_text((DATA / "munich.json").read_text())
         return tmp_path / "map.json"

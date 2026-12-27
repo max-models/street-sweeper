@@ -18,6 +18,7 @@ from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -249,7 +250,7 @@ def _overpass_query(bbox: Sequence[float]) -> str:
     """Return the Overpass query for the ways one can run on in a bounding box."""
     area = ",".join(f"{x:.6f}" for x in bbox)
     return (
-        "[out:json][timeout:60];"
+        "[out:json][timeout:40];"
         f'way["highway"~"^({"|".join(HIGHWAYS)})$"]'
         '["footway"!~"^(sidewalk|crossing|traffic_island)$"]'
         f'["access"!~"^(private|no)$"]({area});out geom;'
@@ -269,7 +270,7 @@ def _post(url: str, query: str) -> bytes:
         urllib.parse.urlencode({"data": query}).encode(),
         headers={"User-Agent": "street-sweeper"},
     )
-    with urllib.request.urlopen(request, timeout=90) as response:
+    with urllib.request.urlopen(request, timeout=45) as response:
         return response.read()
 
 
@@ -282,6 +283,7 @@ def fetch_streets(
     attempts: int = 3,
     pause: float = 5.0,
     post: Callable[[str, str], bytes] = _post,
+    progress: Callable[[str], Any] = lambda text: None,
 ) -> Path:
     """Download the streets of a bounding box from OpenStreetMap into a file.
 
@@ -308,6 +310,8 @@ def fetch_streets(
         Seconds to wait between the rounds.
     post : callable
         Sends a query to a server and returns the answer; for tests.
+    progress : callable
+        Called with a line of text when a server is asked, and when it fails.
 
     Raises:
         ValueError: If the box is empty, turned around, larger than :data:`MAX_AREA`,
@@ -328,6 +332,8 @@ def fetch_streets(
         if attempt:
             time.sleep(pause)
         for server in servers:
+            host = urllib.parse.urlsplit(server).netloc or server
+            progress(f"asking {host}")
             try:
                 answer = json.loads(post(server, query))
                 # an overloaded server answers 200 with a remark and part of the data
@@ -336,6 +342,7 @@ def fetch_streets(
                 problem, answer = str(answer["remark"]), None
             except (OSError, ValueError) as error:
                 problem, answer = str(error), None
+            progress(f"{host} did not answer: {problem}")
         if answer is not None:
             break
     if answer is None:

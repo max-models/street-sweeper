@@ -102,6 +102,18 @@ def test_plan_loops_and_options(client):
     assert data["total_new_m"] == pytest.approx(sum(r["new_m"] for r in data["routes"]))
 
 
+def test_no_empty_loops(client, graph):
+    everything = list(range(len(graph.edges)))
+    done = _plan(client, mode="loops", runs=2, covered=everything).json()
+    assert done["routes"] == [] and done["too_far_m"] == 0
+    first, *rest = everything
+    more = _plan(client, mode="loops", runs=2, budget_m=9000, covered=rest).json()
+    assert len(more["routes"]) == 1 and more["routes"][0]["new_ids"] == [first]
+    near = _plan(client, mode="loops", budget_m=500, covered=everything[:-1]).json()
+    left = graph.length([graph.edges[-1]])
+    assert near["routes"] or near["too_far_m"] == pytest.approx(left)
+
+
 def test_plan_everything(client, graph):
     data = _plan(client, mode="everything", budget_m=10_000).json()
     assert len(data["routes"]) >= data["fewest_runs"] >= 3

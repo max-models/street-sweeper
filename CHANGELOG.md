@@ -22,6 +22,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `load_streets` leaves out footpaths unless the map asks for them, short dead ends and road tunnels, and joins the pieces of a street.
 - `split_tracks` no longer cuts a run at a pause without movement; runs together can finish a street in `Matcher.covered`.
 - Maps are drawn without axes, with a direction on each route.
+- The web app and the command line search with less effort on maps of more than 800 segments, and leave out loops without new streets.
 
 ### Removed
 

@@ -413,6 +413,15 @@ def plan_route(
 
 
 @sp.profile("street_sweeper.plan_loops", tags=PROFILE_TAGS)
+def scaled_effort(graph: StreetGraph, iterations: int) -> int:
+    """Return fewer search iterations for a large map, to keep the waiting short.
+
+    An iteration takes longer the more streets there are, and beyond about 60 the gain
+    on a large map is small. Maps up to 800 segments keep their ``iterations``.
+    """
+    return min(iterations, round(iterations * 800 / max(1, len(graph.edges))))
+
+
 def plan_loops(
     graph: StreetGraph,
     home: Node,
